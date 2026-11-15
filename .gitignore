@@ -73,3 +73,6 @@ export/
 exports/
 /output/
 /outputs/
+
+AGENTS.md
+CLAUDE.md
