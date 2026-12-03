@@ -1,0 +1,13 @@
+{
+  "feature_id": "2026-12-03-request-log",
+  "project": "teacher-management",
+  "requirement": "done",
+  "analysis": "done",
+  "design": "done",
+  "development": "done",
+  "approval": "approved",
+  "developer_marker": "AGENTS.md_present",
+  "assigned_developer": "codex",
+  "session_summary": "SESSION_SUMMARY.md (repository root)",
+  "review": "done_incomplete_evidence"
+}

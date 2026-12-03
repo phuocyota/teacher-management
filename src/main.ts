@@ -8,9 +8,17 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import * as express from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
+import type { NextFunction, Request, Response } from 'express';
+import { RequestLoggerMiddleware } from './common/middleware/request-logger-middleware';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  const requestLogger = app.get(RequestLoggerMiddleware);
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    requestLogger.track(req, res);
+    next();
+  });
 
   const config = new DocumentBuilder()
     .setTitle('Teacher Management API')

@@ -72,6 +72,8 @@ import { QuestionBankSectionEntity } from './question-bank-section/question-bank
 import { QuestionBankSectionModule } from './question-bank-section/question-bank-section.module';
 import { VersionEntity } from './version/version.entity';
 import { VersionModule } from './version/version.module';
+import { RequestLogEntity } from './request-log/request-log.entity';
+import { RequestLogModule } from './request-log/request-log.module';
 
 @Module({
   imports: [
@@ -130,6 +132,7 @@ import { VersionModule } from './version/version.module';
           OrderEntity,
           GoldenBellRoomStateEntity,
           VersionEntity,
+          RequestLogEntity,
         ],
         synchronize: true,
       }),
@@ -160,9 +163,11 @@ import { VersionModule } from './version/version.module';
     ReportModule,
     ZoneModule,
     VersionModule,
+    RequestLogModule,
   ],
   providers: [
     AppService,
+    RequestLoggerMiddleware,
     {
       provide: APP_FILTER,
       useClass: AllExceptionsFilter,
