@@ -171,7 +171,6 @@ export class ExamSetService {
     const { entities: links, raw } = await this.examSetQuestionBankRepo
       .createQueryBuilder('link')
       .innerJoinAndSelect('link.questionBank', 'bank')
-      .addSelect('link.id', 'countLinkId')
       .addSelect(
         (query) =>
           query
@@ -191,11 +190,13 @@ export class ExamSetService {
       .where('link.examSetId = :id', { id })
       .orderBy('link.order', 'ASC')
       .getRawAndEntities<{
-        countLinkId: string;
+        link_id: string;
         questionCount: string;
         sectionCount: string;
       }>();
-    const countsByLinkId = new Map(raw.map((row) => [row.countLinkId, row]));
+    // Không alias lại link.id: TypeORM cần cột "link_id" để dựng entity, nếu đổi alias
+    // thì mọi dòng bị gộp thành một và bộ đề chỉ còn trả về đề đầu tiên.
+    const countsByLinkId = new Map(raw.map((row) => [row.link_id, row]));
 
     const questionBanks = links
       .filter((item) => Boolean(item.questionBank))

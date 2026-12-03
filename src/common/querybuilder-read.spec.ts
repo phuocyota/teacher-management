@@ -117,8 +117,8 @@ describe('joined read queries', () => {
         { id: 'link2', questionBank: { id: 'b2', totalQuestions: 7 } },
       ] as any,
       raw: [
-        { countLinkId: 'link2', questionCount: '0', sectionCount: '0' },
-        { countLinkId: 'link1', questionCount: '10', sectionCount: '2' },
+        { link_id: 'link2', questionCount: '0', sectionCount: '0' },
+        { link_id: 'link1', questionCount: '10', sectionCount: '2' },
       ],
     });
     const service = new ExamSetService(
@@ -134,6 +134,8 @@ describe('joined read queries', () => {
     const result = await service.findOne('exam');
     const [sql, params] = query.getQueryAndParameters();
     expect(sql).toContain('INNER JOIN "question_bank" "bank"');
+    // Khóa chính phải giữ alias mặc định "link_id", nếu không TypeORM gộp mọi link thành một
+    expect(sql).toContain('"link"."id" AS "link_id"');
     expect(sql.match(/SELECT COUNT\(\*\)/g)).toHaveLength(2);
     expect(sql).toContain('"questionLink"."question_bank_id" = "bank"."id"');
     expect(sql).toContain('"section"."question_bank_id" = "bank"."id"');
