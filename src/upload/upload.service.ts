@@ -19,6 +19,7 @@ import {
   rmSync,
   createReadStream,
   createWriteStream,
+  rmdirSync,
 } from 'fs';
 import { join, dirname, isAbsolute, basename, resolve, sep } from 'path';
 import { createUnzip } from 'zlib';
@@ -741,6 +742,44 @@ export class UploadService {
    * Delete file on disk by stored path or URL without DB lookup.
    * Best-effort: returns false on any failure.
    */
+  /**
+   * Liệt kê file (không đệ quy) trong một thư mục con của uploadDir, trả về đường dẫn
+   * dạng public "/uploads/<folder>/<tên file>" giống giá trị lưu trong DB.
+   */
+  public listFolderFilePaths(folderPath: string): string[] {
+    const root = resolve(this.uploadDir);
+    const absoluteFolder = resolve(root, folderPath);
+    // Chặn đường dẫn thoát ra ngoài uploadDir
+    if (!absoluteFolder.startsWith(root + sep) || !existsSync(absoluteFolder)) {
+      return [];
+    }
+    const publicPrefix = `/${this.uploadDir.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')}`;
+    return readdirSync(absoluteFolder)
+      .filter((name) => statSync(join(absoluteFolder, name)).isFile())
+      .map(
+        (name) => `${publicPrefix}/${folderPath.replace(/\\/g, '/')}/${name}`,
+      );
+  }
+
+  /**
+   * Xoá thư mục con của uploadDir nếu đã trống. Bỏ qua mọi lỗi.
+   */
+  public removeFolderIfEmpty(folderPath: string): void {
+    try {
+      const root = resolve(this.uploadDir);
+      const absoluteFolder = resolve(root, folderPath);
+      if (
+        absoluteFolder.startsWith(root + sep) &&
+        existsSync(absoluteFolder) &&
+        readdirSync(absoluteFolder).length === 0
+      ) {
+        rmdirSync(absoluteFolder);
+      }
+    } catch {
+      // Không chặn luồng chính nếu không xoá được thư mục
+    }
+  }
+
   public async deleteFileByPath(pathValue: string): Promise<boolean> {
     if (!pathValue) {
       return false;

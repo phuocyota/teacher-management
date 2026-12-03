@@ -6,7 +6,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Not, Repository } from 'typeorm';
+import { EntityManager, In, Like, Not, Repository } from 'typeorm';
 import { QuestionBankEntity } from '../question-bank.entity';
 import {
   CreateQuestionBankDto,
@@ -45,6 +45,13 @@ import { ContentTypes } from 'src/common/enum/content-type.enum';
 interface QuestionBankResourceCleanup {
   filePaths: string[];
 }
+
+// Thư mục lưu ảnh/audio khi import đề (dùng riêng cho từng đề)
+const questionBankUploadFolder = (questionBankId: string) =>
+  `question-banks/${questionBankId}`;
+
+const isMediaContent = (contentType?: ContentTypes) =>
+  contentType === ContentTypes.IMAGE || contentType === ContentTypes.AUDIO;
 
 @Injectable()
 export class QuestionBankService {
@@ -214,6 +221,12 @@ export class QuestionBankService {
       new Map(),
     );
 
+    const chainsByRootId = await this.loadQuestionChains(
+      links
+        .map((item) => item.question)
+        .filter((question): question is QuestionEntity => Boolean(question)),
+    );
+
     const questions = links
       .filter((item) => Boolean(item.question))
       .map((item) => ({
@@ -232,8 +245,11 @@ export class QuestionBankService {
             content: answer.content,
             contentType: answer.contentType,
             isCorrect: answer.isCorrect ?? null,
+            nextContent: answer.nextContent ?? null,
+            meta: answer.meta ?? null,
           }),
         ),
+        chain: chainsByRootId.get(item.question.id) ?? [],
       }));
 
     return {
@@ -507,6 +523,21 @@ export class QuestionBankService {
         this.uploadService.deleteFileByPath(path),
       ),
     );
+
+    // Xoá nốt file còn sót trong thư mục của đề mà không bản ghi nào dùng tới
+    // (ví dụ file đã upload nhưng lỗi trước khi lưu câu hỏi), rồi xoá thư mục nếu trống.
+    const folder = questionBankUploadFolder(id);
+    const leftoverPaths = this.uploadService.listFolderFilePaths(folder);
+    for (const path of leftoverPaths) {
+      const [questionRefs, answerRefs] = await Promise.all([
+        this.questionRepo.count({ where: { content: path } }),
+        this.answerRepo.count({ where: { content: path } }),
+      ]);
+      if (!questionRefs && !answerRefs) {
+        await this.uploadService.deleteFileByPath(path).catch(() => false);
+      }
+    }
+    this.uploadService.removeFolderIfEmpty(folder);
   }
 
   async importExamFromPdf(
@@ -670,6 +701,36 @@ export class QuestionBankService {
       }
     }
 
+    // Dọn cả câu hỏi "mồ côi" của đề (ví dụ import PDF lỗi giữa chừng: đã tạo câu hỏi
+    // và ảnh nhưng chưa kịp liên kết vào đề), nhận diện qua đường dẫn thư mục của đề.
+    const orphanCandidates =
+      (await questionRepo.find({
+        where: {
+          content: Like(
+            `/uploads/${questionBankUploadFolder(questionBankId)}/%`,
+          ),
+        },
+      })) ?? [];
+    const knownIds = new Set(deletableQuestionIds);
+    for (const candidate of orphanCandidates) {
+      if (knownIds.has(candidate.id)) continue;
+      const rootId = await this.findQuestionChainRootId(
+        questionRepo,
+        candidate.id,
+      );
+      const rootLinks = await linkRepo.count({
+        where: { questionId: rootId },
+      });
+      if (rootLinks > 0) continue;
+      const chainIds = await this.collectQuestionChainIds(questionRepo, rootId);
+      for (const chainId of [...chainIds, candidate.id]) {
+        if (!knownIds.has(chainId)) {
+          knownIds.add(chainId);
+          deletableQuestionIds.push(chainId);
+        }
+      }
+    }
+
     const uniqueQuestionIds = [...new Set(deletableQuestionIds)];
     if (uniqueQuestionIds.length > 0) {
       const [questions, answers] = await Promise.all([
@@ -678,10 +739,10 @@ export class QuestionBankService {
       ]);
       filePaths.push(
         ...questions
-          .filter((question) => question.contentType === ContentTypes.IMAGE)
+          .filter((question) => isMediaContent(question.contentType))
           .map((question) => question.content),
         ...answers
-          .filter((answer) => answer.contentType === ContentTypes.IMAGE)
+          .filter((answer) => isMediaContent(answer.contentType))
           .map((answer) => answer.content),
       );
     }
@@ -695,7 +756,97 @@ export class QuestionBankService {
     record.totalQuestions = 0;
     await questionBankRepo.save(record);
 
-    return { filePaths };
+    // Chỉ xoá file không còn bản ghi nào dùng (tránh làm hỏng câu hỏi dùng chung với đề khác)
+    const deletablePaths: string[] = [];
+    for (const path of [...new Set(filePaths)]) {
+      const [questionRefs, answerRefs] = await Promise.all([
+        questionRepo.count({ where: { content: path } }),
+        answerRepo.count({ where: { content: path } }),
+      ]);
+      if (!questionRefs && !answerRefs) {
+        deletablePaths.push(path);
+      }
+    }
+
+    return { filePaths: deletablePaths };
+  }
+
+  /**
+   * Nạp toàn bộ chuỗi nội dung của các câu hỏi gốc (theo next_content), mỗi vòng một truy vấn.
+   * Câu hỏi import từ PDF thường có phần chữ ở gốc và hình ảnh ở các phần nối tiếp.
+   */
+  private async loadQuestionChains(
+    roots: QuestionEntity[],
+  ): Promise<
+    Map<string, { id: string; content: string; contentType: ContentTypes }[]>
+  > {
+    const byId = new Map<string, QuestionEntity>(
+      roots.map((question) => [question.id, question]),
+    );
+    let pending = roots
+      .map((question) => question.nextContent)
+      .filter((id): id is string => Boolean(id) && !byId.has(id as string));
+
+    while (pending.length > 0) {
+      const parts = await this.questionRepo.find({
+        where: { id: In([...new Set(pending)]) },
+      });
+      for (const part of parts) {
+        byId.set(part.id, part);
+      }
+      pending = parts
+        .map((part) => part.nextContent)
+        .filter((id): id is string => Boolean(id) && !byId.has(id as string));
+    }
+
+    const chains = new Map<
+      string,
+      { id: string; content: string; contentType: ContentTypes }[]
+    >();
+    for (const root of roots) {
+      const chain: {
+        id: string;
+        content: string;
+        contentType: ContentTypes;
+      }[] = [];
+      const visited = new Set<string>();
+      let current: QuestionEntity | undefined = root;
+      while (current && !visited.has(current.id)) {
+        visited.add(current.id);
+        chain.push({
+          id: current.id,
+          content: current.content,
+          contentType: current.contentType,
+        });
+        current = current.nextContent
+          ? byId.get(current.nextContent)
+          : undefined;
+      }
+      chains.set(root.id, chain);
+    }
+
+    return chains;
+  }
+
+  /**
+   * Lần ngược theo next_content để tìm câu hỏi gốc của một phần nội dung.
+   */
+  private async findQuestionChainRootId(
+    questionRepo: Repository<QuestionEntity>,
+    questionId: string,
+  ): Promise<string> {
+    const visited = new Set<string>([questionId]);
+    let currentId = questionId;
+    for (;;) {
+      const previous = await questionRepo.findOne({
+        where: { nextContent: currentId },
+      });
+      if (!previous || visited.has(previous.id)) {
+        return currentId;
+      }
+      visited.add(previous.id);
+      currentId = previous.id;
+    }
   }
 
   private async collectQuestionChainIds(

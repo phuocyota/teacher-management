@@ -96,6 +96,27 @@ export class QuestionBankDetailAnswerDto {
 
   @ApiProperty({ required: false, nullable: true })
   isCorrect?: boolean | null;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    description: 'ID phần nội dung tiếp theo của đáp án (đáp án nhiều phần)',
+  })
+  nextContent?: string | null;
+
+  @ApiProperty({ required: false, nullable: true })
+  meta?: Record<string, unknown> | null;
+}
+
+export class QuestionBankDetailContentPartDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  content!: string;
+
+  @ApiProperty({ enum: ContentTypes })
+  contentType!: ContentTypes;
 }
 
 export class QuestionBankDetailQuestionDto {
@@ -125,6 +146,14 @@ export class QuestionBankDetailQuestionDto {
 
   @ApiProperty({ type: [QuestionBankDetailAnswerDto] })
   answers!: QuestionBankDetailAnswerDto[];
+
+  @ApiProperty({
+    type: [QuestionBankDetailContentPartDto],
+    required: false,
+    description:
+      'Toàn bộ nội dung câu hỏi theo thứ tự (phần gốc + các phần nối qua next_content, ví dụ hình ảnh)',
+  })
+  chain?: QuestionBankDetailContentPartDto[];
 }
 
 export class QuestionBankDetailSectionDto {

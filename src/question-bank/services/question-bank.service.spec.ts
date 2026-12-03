@@ -140,6 +140,163 @@ describe('QuestionBankService', () => {
     expect(deps.uploadService.deleteFileByPath).not.toHaveBeenCalled();
   });
 
+  it('deletes audio files and orphan questions left in the bank folder', async () => {
+    const deps = createServiceDependencies();
+    deps.transactionQuestionBankRepo.findOne.mockResolvedValue({
+      id: 'bank-1',
+      totalQuestions: 0,
+    });
+    // Không còn liên kết nào, nhưng còn 1 phần ảnh mồ côi trong thư mục đề
+    deps.transactionLinkRepo.count.mockResolvedValue(0);
+    deps.transactionQuestionRepo.find
+      .mockResolvedValueOnce([
+        {
+          id: 'orphan-image',
+          contentType: ContentTypes.IMAGE,
+          content: '/uploads/question-banks/bank-1/q.png',
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'orphan-root',
+          contentType: ContentTypes.AUDIO,
+          content: '/uploads/question-banks/bank-1/q.mp3',
+        },
+        {
+          id: 'orphan-image',
+          contentType: ContentTypes.IMAGE,
+          content: '/uploads/question-banks/bank-1/q.png',
+        },
+      ]);
+    // Lần ngược: orphan-image <- orphan-root (gốc)
+    deps.transactionQuestionRepo.findOne.mockImplementation(({ where }) => {
+      if (where.nextContent === 'orphan-image') {
+        return Promise.resolve({ id: 'orphan-root' });
+      }
+      if (where.nextContent) return Promise.resolve(null);
+      if (where.id === 'orphan-root') {
+        return Promise.resolve({
+          id: 'orphan-root',
+          nextContent: 'orphan-image',
+        });
+      }
+      if (where.id === 'orphan-image') {
+        return Promise.resolve({ id: 'orphan-image', nextContent: null });
+      }
+      return Promise.resolve(null);
+    });
+    deps.transactionAnswerRepo.find.mockResolvedValue([
+      {
+        contentType: ContentTypes.AUDIO,
+        content: '/uploads/question-banks/bank-1/a.mp3',
+      },
+    ]);
+    deps.uploadService.listFolderFilePaths.mockReturnValue([
+      '/uploads/question-banks/bank-1/leftover.png',
+    ]);
+    const service = createService(deps);
+
+    await service.removeResource('bank-1');
+
+    expect(deps.transactionQuestionRepo.delete).toHaveBeenCalledWith({
+      id: expect.objectContaining({
+        _value: expect.arrayContaining(['orphan-root', 'orphan-image']),
+      }),
+    });
+    for (const path of [
+      '/uploads/question-banks/bank-1/q.mp3',
+      '/uploads/question-banks/bank-1/q.png',
+      '/uploads/question-banks/bank-1/a.mp3',
+      '/uploads/question-banks/bank-1/leftover.png',
+    ]) {
+      expect(deps.uploadService.deleteFileByPath).toHaveBeenCalledWith(path);
+    }
+    expect(deps.uploadService.removeFolderIfEmpty).toHaveBeenCalledWith(
+      'question-banks/bank-1',
+    );
+  });
+
+  it('keeps files still referenced by other questions', async () => {
+    const deps = createServiceDependencies();
+    deps.transactionQuestionBankRepo.findOne.mockResolvedValue({
+      id: 'bank-1',
+      totalQuestions: 1,
+    });
+    deps.transactionLinkRepo.find.mockResolvedValue([
+      { questionId: 'question-1' },
+    ]);
+    deps.transactionLinkRepo.count.mockResolvedValue(0);
+    deps.transactionQuestionRepo.findOne.mockResolvedValue({
+      id: 'question-1',
+      nextContent: null,
+    });
+    deps.transactionQuestionRepo.find.mockResolvedValue([
+      {
+        id: 'question-1',
+        contentType: ContentTypes.IMAGE,
+        content: '/uploads/shared.png',
+      },
+    ]);
+    deps.transactionAnswerRepo.find.mockResolvedValue([]);
+    deps.transactionQuestionRepo.count.mockResolvedValue(1);
+    const service = createService(deps);
+
+    await service.removeResource('bank-1');
+
+    expect(deps.uploadService.deleteFileByPath).not.toHaveBeenCalledWith(
+      '/uploads/shared.png',
+    );
+  });
+
+  it('returns the full content chain (including question images) in findQuestions', async () => {
+    const deps = createServiceDependencies();
+    deps.questionBankRepo.findOne.mockResolvedValue({
+      id: 'bank-1',
+      code: 'QB-1',
+      name: 'Đề 1',
+    });
+    deps.questionBankQuestionRepo.find.mockResolvedValue([
+      {
+        questionId: 'q1',
+        questionBankId: 'bank-1',
+        orderNo: 1,
+        points: 1,
+        question: {
+          id: 'q1',
+          content: 'Có mấy quả táo?',
+          contentType: ContentTypes.TEXT,
+          nextContent: 'q2',
+        },
+      },
+    ]);
+    deps.answerRepo.find.mockResolvedValue([]);
+    deps.questionRepo.find.mockResolvedValueOnce([
+      {
+        id: 'q2',
+        content: '/uploads/question-banks/bank-1/apple.png',
+        contentType: ContentTypes.IMAGE,
+        nextContent: null,
+      },
+    ]);
+    const service = createService(deps);
+
+    (deps.questionBankSectionRepo as any).find = jest
+      .fn()
+      .mockResolvedValue([]);
+    const result = await service.findQuestions('bank-1');
+
+    expect(result.questions[0].chain).toEqual([
+      { id: 'q1', content: 'Có mấy quả táo?', contentType: ContentTypes.TEXT },
+      {
+        id: 'q2',
+        content: '/uploads/question-banks/bank-1/apple.png',
+        contentType: ContentTypes.IMAGE,
+      },
+    ]);
+    // Giữ nguyên các field cũ
+    expect(result.questions[0].content).toBe('Có mấy quả táo?');
+  });
+
   it('skips only question ids supplied by the current room', async () => {
     const deps = createServiceDependencies();
     deps.questionBankRepo.findOne.mockResolvedValue({ id: 'bank-1' });
@@ -192,9 +349,11 @@ function createServiceDependencies() {
     findOne: jest.fn(),
     find: jest.fn(),
     delete: jest.fn(),
+    count: jest.fn().mockResolvedValue(0),
   };
   const transactionAnswerRepo = {
     find: jest.fn(),
+    count: jest.fn().mockResolvedValue(0),
   };
   const manager = {
     getRepository: jest.fn((entity) => {
@@ -233,10 +392,13 @@ function createServiceDependencies() {
     questionRepo: {
       createQueryBuilder: jest.fn(),
       findOne: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
     },
     answerRepo: {
       find: jest.fn(),
       findOne: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
     },
     examSetRepo: {
       find: jest.fn(),
@@ -265,6 +427,8 @@ function createServiceDependencies() {
     },
     uploadService: {
       deleteFileByPath: jest.fn().mockResolvedValue(true),
+      listFolderFilePaths: jest.fn().mockReturnValue([]),
+      removeFolderIfEmpty: jest.fn(),
     },
   };
 }
