@@ -297,6 +297,26 @@ describe('QuestionBankService', () => {
     expect(result.questions[0].content).toBe('Có mấy quả táo?');
   });
 
+  it('replaces resources only after the PDF import service reaches persistence', async () => {
+    const deps = createServiceDependencies();
+    const service = createService(deps);
+    const removeResource = jest
+      .spyOn(service, 'removeResource')
+      .mockResolvedValue(undefined);
+    deps.questionBankImportService.importExamFromPdf.mockImplementation(
+      async (_id, _buffer, options) => {
+        expect(removeResource).not.toHaveBeenCalled();
+        await options.beforePersist();
+        return { totalQuestions: 2 };
+      },
+    );
+
+    await expect(
+      service.importExamFromPdfReplace('bank-1', Buffer.from('pdf')),
+    ).resolves.toEqual({ totalQuestions: 2 });
+    expect(removeResource).toHaveBeenCalledWith('bank-1');
+  });
+
   it('skips only question ids supplied by the current room', async () => {
     const deps = createServiceDependencies();
     deps.questionBankRepo.findOne.mockResolvedValue({ id: 'bank-1' });

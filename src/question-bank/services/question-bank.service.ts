@@ -550,6 +550,21 @@ export class QuestionBankService {
     );
   }
 
+  /**
+   * Import PDF ở chế độ ghi đè: parse PDF trước, hợp lệ mới xoá toàn bộ tài nguyên cũ
+   * (câu hỏi, đáp án, phần, file ảnh/audio) rồi lưu câu hỏi mới.
+   */
+  async importExamFromPdfReplace(
+    questionBankId: string,
+    pdfBuffer: Buffer,
+  ): Promise<ImportExamResultDto> {
+    return this.questionBankImportService.importExamFromPdf(
+      questionBankId,
+      pdfBuffer,
+      { beforePersist: () => this.removeResource(questionBankId) },
+    );
+  }
+
   async importExamFromZip(
     questionBankId: string,
     zipBuffer: Buffer,

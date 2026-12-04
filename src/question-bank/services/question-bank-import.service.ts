@@ -104,6 +104,10 @@ export class QuestionBankImportService {
   async importExamFromPdf(
     questionBankId: string,
     pdfBuffer: Buffer,
+    options?: {
+      /** Chạy sau khi đọc/parse PDF thành công và trước khi lưu câu hỏi (dùng cho chế độ ghi đè) */
+      beforePersist?: () => Promise<void>;
+    },
   ): Promise<ImportExamResultDto> {
     const startTime = Date.now();
     this.logger.debug(
@@ -120,6 +124,10 @@ export class QuestionBankImportService {
         questionBank.totalMarks,
         parsedDocument.questions.length,
       );
+      // Chỉ xoá dữ liệu cũ khi PDF mới đã parse hợp lệ, tránh mất đề vì file lỗi
+      if (options?.beforePersist) {
+        await options.beforePersist();
+      }
       const importResult = await this.persistParsedQuestions(
         questionBank.id,
         parsedDocument,

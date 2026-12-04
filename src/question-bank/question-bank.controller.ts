@@ -210,6 +210,40 @@ export class QuestionBankController {
     );
   }
 
+  @Post(':id/import-pdf-replace')
+  @ApiOperation({
+    summary:
+      'Import đề thi từ file PDF và ghi đè (xoá toàn bộ câu hỏi, đáp án, file cũ của đề)',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+          description: 'File PDF chứa đề thi',
+        },
+      },
+      required: ['file'],
+    },
+  })
+  @ApiOkResponse({ type: ImportExamResultDto })
+  @UseInterceptors(FileInterceptor('file'))
+  async importPdfReplace(
+    @Param('id', ParseUUIDPipe) questionBankId: string,
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<ImportExamResultDto> {
+    if (!file?.buffer) {
+      throw new BadRequestException('Không có file PDF được tải lên');
+    }
+    return this.questionBankService.importExamFromPdfReplace(
+      questionBankId,
+      file.buffer,
+    );
+  }
+
   @Post(':id/import-zip')
   @ApiOperation({
     summary: 'Import và thay toàn bộ đề thi từ ZIP chứa một PDF và audio',
