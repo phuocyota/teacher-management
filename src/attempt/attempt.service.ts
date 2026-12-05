@@ -368,15 +368,20 @@ export class AttemptService {
       );
     }
 
+    const submittedQuestionIds = [
+      ...new Set(submittedAnswers.map((item) => item.questionId)),
+    ];
+    if (submittedQuestionIds.length !== submittedAnswers.length) {
+      throw new BadRequestException(ERROR_MESSAGES.INVALID_INPUT);
+    }
+
     await this.studentAnswerRepo.delete({ attemptId: attempt.id });
 
-    let earnedScore = 0;
+    const totalQuestions = questionLinks.length;
+    const fullScore = attempt.questionBank?.totalMarks ?? 10;
+    let correctQuestions = 0;
 
     if (dto.answers.length > 0) {
-      const submittedQuestionIds = [
-        ...new Set(submittedAnswers.map((item) => item.questionId)),
-      ];
-
       const answerEntities = submittedQuestionIds.length
         ? await this.answerRepo.find({
             where: { questionId: In(submittedQuestionIds) },
@@ -459,7 +464,9 @@ export class AttemptService {
             ? (pointsByQuestionId.get(submitted.questionId) ?? 0)
             : 0;
 
-        earnedScore += pointsEarned;
+        if (isCorrect === true) {
+          correctQuestions++;
+        }
 
         return this.studentAnswerRepo.create({
           attemptId: attempt.id,
@@ -478,7 +485,8 @@ export class AttemptService {
 
     attempt.status = AttemptStatus.SUBMITTED;
     attempt.submittedAt = new Date();
-    attempt.score = earnedScore;
+    attempt.score =
+      totalQuestions > 0 ? (correctQuestions / totalQuestions) * fullScore : 0;
     const savedAttempt = await this.attemptRepo.save(attempt);
 
     return {
@@ -486,8 +494,10 @@ export class AttemptService {
       status: savedAttempt.status,
       submittedAt: savedAttempt.submittedAt!,
       score: savedAttempt.score ?? null,
-      totalQuestions: questionLinks.length,
+      fullScore,
+      totalQuestions,
       answeredQuestions: submittedAnswers.length,
+      correctQuestions,
     };
   }
 

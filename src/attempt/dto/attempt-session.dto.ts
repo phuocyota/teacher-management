@@ -263,10 +263,16 @@ export class EndAttemptResponseDto {
   score?: number | null;
 
   @ApiProperty()
+  fullScore!: number;
+
+  @ApiProperty()
   totalQuestions!: number;
 
   @ApiProperty()
   answeredQuestions!: number;
+
+  @ApiProperty()
+  correctQuestions!: number;
 }
 
 export class AttemptReviewAnswerOptionDto extends AttemptAnswerOptionDto {

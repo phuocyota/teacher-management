@@ -238,6 +238,74 @@ describe('AttemptService', () => {
     expect(deps.queryRunner.commitTransaction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { correct: 9, wrong: 0, fullScore: 10, expectedScore: 10 },
+    { correct: 6, wrong: 1, fullScore: 12, expectedScore: 8 },
+    { correct: 0, wrong: 1, fullScore: 10, expectedScore: 0 },
+  ])(
+    'scores $correct correct and $wrong wrong out of 9 on a $fullScore-point scale',
+    async ({ correct, wrong, fullScore, expectedScore }) => {
+      const deps = createServiceDependencies();
+      const service = createService(deps);
+      const questions = Array.from({ length: 9 }, (_, index) => ({
+        id: `question-${index + 1}`,
+        type: QuestionType.SINGLE_CHOICE,
+      }));
+      const choices = questions.flatMap(({ id }) => [
+        { id: `${id}-correct`, questionId: id, isCorrect: true },
+        { id: `${id}-wrong`, questionId: id, isCorrect: false },
+      ]);
+      deps.attemptRepo.findOne.mockResolvedValue({
+        id: 'attempt-1',
+        questionBankId: 'bank-1',
+        questionBank: { totalMarks: fullScore },
+        status: AttemptStatus.DOING,
+      });
+      deps.attemptRepo.save.mockImplementation((attempt) => attempt);
+      deps.questionRepo.find.mockResolvedValue(questions);
+      deps.answerRepo.find.mockResolvedValue(choices);
+      deps.questionBankQuestionRepo.find.mockResolvedValue(
+        questions.map(({ id }, index) => ({
+          questionId: id,
+          points: index + 1,
+        })),
+      );
+      const answers = questions.slice(0, correct + wrong).map(({ id }, index) => ({
+        questionId: id,
+        answerId: `${id}-${index < correct ? 'correct' : 'wrong'}`,
+      }));
+
+      await expect(service.endPublic('attempt-1', { answers })).resolves.toMatchObject({
+        score: expectedScore,
+        fullScore,
+        totalQuestions: 9,
+        answeredQuestions: correct + wrong,
+        correctQuestions: correct,
+      });
+      expect(deps.attemptRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ score: expectedScore }),
+      );
+    },
+  );
+
+  it('rejects submitting the same question twice before replacing answers', async () => {
+    const deps = createServiceDependencies();
+    const service = createService(deps);
+    deps.attemptRepo.findOne.mockResolvedValue({
+      id: 'attempt-1',
+      questionBankId: 'bank-1',
+      status: AttemptStatus.DOING,
+    });
+    deps.questionBankQuestionRepo.find.mockResolvedValue([{ questionId: 'question-1' }]);
+    const answer = { questionId: 'question-1', answerId: 'answer-1' };
+
+    await expect(
+      service.endPublic('attempt-1', { answers: [answer, answer] }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(deps.studentAnswerRepo.delete).not.toHaveBeenCalled();
+    expect(deps.attemptRepo.save).not.toHaveBeenCalled();
+  });
+
   it('ends only an active public attempt', async () => {
     const deps = createServiceDependencies();
     const service = createService(deps);
@@ -305,8 +373,8 @@ function createServiceDependencies() {
     questionBankQuestionRepo: {
       find: jest.fn(),
     },
-    questionRepo: {},
-    answerRepo: {},
+    questionRepo: { find: jest.fn() },
+    answerRepo: { find: jest.fn() },
     studentAnswerRepo: {
       delete: jest.fn(),
       save: jest.fn(),
