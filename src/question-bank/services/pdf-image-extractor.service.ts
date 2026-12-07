@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { createRequire } from 'module';
 import sharp from 'sharp';
 import { PdfParsingError } from '../exceptions/pdf-parsing.exception';
 import { LayoutFragment } from '../types/question-bank-import.types';
@@ -16,6 +17,10 @@ interface ImageRegion {
   y: number;
   width: number;
   height: number;
+}
+
+interface CanvasModule {
+  createCanvas: (width: number, height: number) => PdfCanvas;
 }
 
 @Injectable()
@@ -240,27 +245,32 @@ export class PdfImageExtractorService {
     return canvasModule.createCanvas(width, height);
   }
 
-  private loadCanvasModule(): {
-    createCanvas: (width: number, height: number) => PdfCanvas;
-  } {
+  private loadCanvasModule(): CanvasModule {
     // pdfjs-dist ships the Node canvas implementation as a nested dependency.
     // Loading through that path avoids depending on package-manager hoisting.
-    // Ưu tiên @napi-rs/canvas khai báo trực tiếp trong package.json; đường dẫn
-    // lồng trong pdfjs-dist chỉ là phương án dự phòng, vì trên server npm có thể
-    // hoist hoặc bỏ qua optional dependency của pdfjs-dist.
-    const candidates = [
-      '@napi-rs/canvas',
-      'pdfjs-dist/node_modules/@napi-rs/canvas',
+    // Phải dùng đúng bản @napi-rs/canvas mà pdfjs-dist đang dùng: nếu lệch bản,
+    // Path2D do pdfjs tạo sẽ không hợp lệ với context của bản kia và báo lỗi
+    // "Value is none of these types `String`, `Path`". Vì vậy resolve từ thư
+    // mục pdfjs-dist trước (bản lồng nếu có, nếu không thì bản đã hoist).
+    const pdfjsRequire = createRequire(
+      require.resolve('pdfjs-dist/package.json'),
+    );
+    const loaders: Array<[string, () => CanvasModule]> = [
+      [
+        '@napi-rs/canvas (từ pdfjs-dist)',
+        () => pdfjsRequire('@napi-rs/canvas') as CanvasModule,
+      ],
+      [
+        '@napi-rs/canvas',
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        () => require('@napi-rs/canvas') as CanvasModule,
+      ],
     ];
     const errors: string[] = [];
 
-    for (const candidate of candidates) {
+    for (const [candidate, load] of loaders) {
       try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const canvasModule = require(candidate) as {
-          createCanvas: (width: number, height: number) => PdfCanvas;
-        };
-        return canvasModule;
+        return load();
       } catch (error) {
         errors.push(
           `${candidate}: ${error instanceof Error ? error.message : String(error)}`,
