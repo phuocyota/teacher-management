@@ -29,10 +29,7 @@ export class PdfImageExtractorService {
     viewport: PdfViewport,
   ): Promise<LayoutFragment[]> {
     try {
-      const renderResult = await this.renderPageToBitmap(
-        page,
-        viewport,
-      );
+      const renderResult = await this.renderPageToBitmap(page, viewport);
       const imageRegions = this.collectImageRegions(
         renderResult.imageCoordinates,
         renderResult.width,
@@ -239,15 +236,40 @@ export class PdfImageExtractorService {
   }
 
   private createCanvas(width: number, height: number): PdfCanvas {
-    try {
-      // pdfjs-dist ships the Node canvas implementation as a nested dependency.
-      // Loading through that path avoids depending on package-manager hoisting.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const canvasModule = require('pdfjs-dist/node_modules/@napi-rs/canvas');
-      return canvasModule.createCanvas(width, height) as PdfCanvas;
-    } catch (error) {
-      throw new Error(`Cannot create Node canvas for PDF rendering: ${error}`);
-    }
+    const canvasModule = this.loadCanvasModule();
+    return canvasModule.createCanvas(width, height);
   }
 
+  private loadCanvasModule(): {
+    createCanvas: (width: number, height: number) => PdfCanvas;
+  } {
+    // pdfjs-dist ships the Node canvas implementation as a nested dependency.
+    // Loading through that path avoids depending on package-manager hoisting.
+    // Ưu tiên @napi-rs/canvas khai báo trực tiếp trong package.json; đường dẫn
+    // lồng trong pdfjs-dist chỉ là phương án dự phòng, vì trên server npm có thể
+    // hoist hoặc bỏ qua optional dependency của pdfjs-dist.
+    const candidates = [
+      '@napi-rs/canvas',
+      'pdfjs-dist/node_modules/@napi-rs/canvas',
+    ];
+    const errors: string[] = [];
+
+    for (const candidate of candidates) {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const canvasModule = require(candidate) as {
+          createCanvas: (width: number, height: number) => PdfCanvas;
+        };
+        return canvasModule;
+      } catch (error) {
+        errors.push(
+          `${candidate}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
+    throw new Error(
+      `Cannot create Node canvas for PDF rendering. Cài @napi-rs/canvas kèm optional dependencies cho nền tảng hiện tại (npm install --include=optional). Tried: ${errors.join(' | ')}`,
+    );
+  }
 }
