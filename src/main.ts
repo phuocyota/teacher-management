@@ -59,6 +59,8 @@ async function bootstrap() {
       'https://localhost:5174',
       'https://fe.ichiteacher.ichiskill.com',
       'https://fe.ichistudent.ichiskill.com',
+      // Admin web (repo teacher_management_fe) — cổng dev
+      'http://localhost:5175',
     ],
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
