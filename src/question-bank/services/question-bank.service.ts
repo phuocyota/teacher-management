@@ -34,6 +34,7 @@ import { QuestionBankSectionEntity } from 'src/question-bank-section/question-ba
 import { QuestionBankImportService } from './question-bank-import.service';
 import { QuestionService } from 'src/question/question.service';
 import { QuestionEntity } from 'src/question/question.entity';
+import { QuestionDifficulty } from 'src/question/enum/question-difficulty.enum';
 import { AnswerEntity } from 'src/answer/answer.entity';
 import { ExamSetEntity } from 'src/exam-set/exam-set.entity';
 import { ExamSetQuestionBankEntity } from 'src/exam-set-question-bank/exam-set-question-bank.entity';
@@ -182,10 +183,12 @@ export class QuestionBankService {
   async findRandomQuestion(
     questionBankId: string,
     excludeQuestionIds: string[] = [],
+    difficulty?: QuestionDifficulty,
   ): Promise<QuestionEntity> {
     return this.findRandomQuestionWithoutDuplicate(
       questionBankId,
       excludeQuestionIds,
+      difficulty,
     );
   }
 
@@ -238,6 +241,7 @@ export class QuestionBankService {
         orderNo: item.orderNo,
         point: item.points,
         type: item.question.type,
+        difficulty: item.question.difficulty ?? QuestionDifficulty.EASY,
         answers: (answersByQuestionId.get(item.questionId) ?? []).map(
           (answer) => ({
             id: answer.id,
@@ -273,6 +277,7 @@ export class QuestionBankService {
   private async findRandomQuestionWithoutDuplicate(
     questionBankId: string,
     excludeQuestionIds: string[] = [],
+    difficulty?: QuestionDifficulty,
   ): Promise<QuestionEntity> {
     await this.findOne(questionBankId);
     const skippedQuestionIds = [...new Set(excludeQuestionIds)];
@@ -291,6 +296,11 @@ export class QuestionBankService {
       qb.andWhere('question.id NOT IN (:...excludeQuestionIds)', {
         excludeQuestionIds: skippedQuestionIds,
       });
+    }
+
+    // Lọc theo độ khó khi giáo viên chọn "Câu dễ" hoặc "Câu khó".
+    if (difficulty) {
+      qb.andWhere('question.difficulty = :difficulty', { difficulty });
     }
 
     const question = await qb.orderBy('RANDOM()').limit(1).getOne();

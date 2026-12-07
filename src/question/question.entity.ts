@@ -3,6 +3,7 @@ import { BaseEntity } from 'src/common/sql/base.entity';
 import { ContentTypes } from 'src/common/enum/content-type.enum';
 import { AnswerEntity } from 'src/answer/answer.entity';
 import { QuestionType } from './enum/question-type.enum';
+import { QuestionDifficulty } from './enum/question-difficulty.enum';
 
 @Entity('question')
 export class QuestionEntity extends BaseEntity {
@@ -34,6 +35,16 @@ export class QuestionEntity extends BaseEntity {
 
   @Column({ name: 'is_root', type: 'boolean', default: true })
   isRoot!: boolean;
+
+  // Câu chưa gắn nhãn được coi là câu dễ.
+  @Column({
+    name: 'difficulty',
+    type: 'enum',
+    enum: QuestionDifficulty,
+    default: QuestionDifficulty.EASY,
+    nullable: false,
+  })
+  difficulty!: QuestionDifficulty;
 
   @OneToMany(() => AnswerEntity, (answer) => answer.question)
   answers: AnswerEntity[];

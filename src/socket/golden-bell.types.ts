@@ -12,6 +12,9 @@ export type GoldenBellStudent = {
   resumeFromQuestionNo?: number;
   revivedAt?: string;
   revivalCount?: number;
+  answerId?: string | null;
+  answerQuestionNo?: number | null;
+  [key: string]: unknown;
 };
 
 export type GoldenBellRoom = {
@@ -30,6 +33,13 @@ export type GoldenBellRoom = {
   expiresAt?: string;
   endedAt?: string | null;
   podiumSelections?: Record<string, string | null>;
+  answerRevealed?: boolean;
+  answerRevealedAt?: string | null;
+  // Tăng mỗi lần server lưu phòng; client bỏ qua bản có revision nhỏ hơn.
+  revision?: number;
+  // Giờ server lúc gửi, để client bù lệch đồng hồ.
+  serverNow?: string;
+  [key: string]: unknown;
 };
 
 export type GoldenBellCreateRoomPayload = {
@@ -49,6 +59,14 @@ export type GoldenBellSyncPayload = {
 
 export type GoldenBellEndRoomPayload = {
   roomId?: string;
+};
+
+export type GoldenBellAnswerPayload = {
+  roomId?: string;
+  studentId?: string;
+  questionNo?: number;
+  questionId?: string;
+  answerId?: string;
 };
 
 export type GoldenBellReviveStudentPayload = {

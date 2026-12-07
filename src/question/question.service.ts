@@ -52,6 +52,7 @@ export class QuestionService {
       meta: dto.meta,
       nextContent: dto.nextContent,
       isRoot: !dto.previousId,
+      difficulty: dto.difficulty,
     });
 
     const savedRecord = await this.questionRepo.save(record);
@@ -217,6 +218,10 @@ export class QuestionService {
 
     if (dto.type !== undefined) {
       record.type = dto.type;
+    }
+
+    if (dto.difficulty !== undefined) {
+      record.difficulty = dto.difficulty;
     }
 
     if (dto.content !== undefined) {

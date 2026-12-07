@@ -3,6 +3,7 @@ import { BaseDto } from 'src/common/dto/base.dto';
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
 import { ContentTypes } from 'src/common/enum/content-type.enum';
 import { QuestionType } from 'src/question/enum/question-type.enum';
+import { QuestionDifficulty } from 'src/question/enum/question-difficulty.enum';
 
 export class QuestionBankResponseDto extends BaseDto {
   @ApiProperty({
@@ -143,6 +144,9 @@ export class QuestionBankDetailQuestionDto {
 
   @ApiProperty({ enum: QuestionType })
   type!: QuestionType;
+
+  @ApiProperty({ enum: QuestionDifficulty, description: 'Độ khó câu hỏi' })
+  difficulty!: QuestionDifficulty;
 
   @ApiProperty({ type: [QuestionBankDetailAnswerDto] })
   answers!: QuestionBankDetailAnswerDto[];

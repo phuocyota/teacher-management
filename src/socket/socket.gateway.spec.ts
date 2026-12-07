@@ -97,24 +97,31 @@ describe('Golden Bell revival', () => {
         s.id === 'out' ? { ...s, lastQuestionNo: 0 } : s,
       ),
     };
-    await gateway.handleGoldenBellSync({ roomId: '123456', room: next });
-    await gateway.handleGoldenBellSync({
+    await gateway.handleGoldenBellSync(client(), {
       roomId: '123456',
       room: {
-        ...room,
-        students: room.students!.map((s) =>
-          s.id === 'out'
-            ? { ...s, status: 'passed', lastQuestionNo: 3, correctCount: 2 }
-            : s,
-        ),
+        ...next,
+        currentQuestion: { id: 'q3', answers: [{ id: 'a1', isCorrect: true }] },
       },
     });
-    expect(room.students![0].status).toBe('passed');
+    const answer = await gateway.handleGoldenBellAnswer(client('STUDENT'), {
+      roomId: '123456',
+      studentId: 'out',
+      questionNo: 3,
+      questionId: 'q3',
+      answerId: 'a1',
+    });
+    expect(answer.ok).toBe(true);
+    expect(room.students![0]).toMatchObject({
+      status: 'passed',
+      lastQuestionNo: 3,
+      correctCount: 2,
+    });
   });
 
   it('times a revived student out normally when they do not answer the next question', async () => {
     await revive();
-    await gateway.handleGoldenBellSync({
+    await gateway.handleGoldenBellSync(client(), {
       roomId: '123456',
       room: {
         ...room,
@@ -134,7 +141,10 @@ describe('Golden Bell revival', () => {
   it('ignores stale sync and reconnect snapshots after revival', async () => {
     const stale = structuredClone(room);
     await revive();
-    await gateway.handleGoldenBellSync({ roomId: '123456', room: stale });
+    await gateway.handleGoldenBellSync(client(), {
+      roomId: '123456',
+      room: stale,
+    });
     expect(room.students![0].status).toBe('active');
     await gateway.handleGoldenBellJoin(client(), {
       roomId: '123456',
@@ -152,8 +162,38 @@ describe('Golden Bell revival', () => {
         status: 'passed' as const,
       })),
     };
-    await gateway.handleGoldenBellSync({ roomId: '123456', room: answer });
+    await gateway.handleGoldenBellSync(client(), {
+      roomId: '123456',
+      room: answer,
+    });
     expect(room.students![0].status).toBe('active');
+  });
+
+  it('chỉ giáo viên được sync phòng; đáp án phải gửi từ socket trong phòng', async () => {
+    const stale = structuredClone(room);
+    stale.currentQuestion = null;
+    expect(
+      (
+        await gateway.handleGoldenBellSync(client('STUDENT'), {
+          roomId: '123456',
+          room: stale,
+        })
+      ).ok,
+    ).toBe(false);
+    const outsider = client('STUDENT');
+    outsider.rooms.clear();
+    expect(
+      (
+        await gateway.handleGoldenBellAnswer(outsider, {
+          roomId: '123456',
+          studentId: 'other',
+          questionNo: 2,
+          questionId: 'q2',
+          answerId: 'x',
+        })
+      ).ok,
+    ).toBe(false);
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('rejects invalid credentials, students and sockets outside the room', async () => {

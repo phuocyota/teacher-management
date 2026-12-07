@@ -43,3 +43,16 @@
 
 ## Next Steps
 - User chạy `npm run start:dev` với DB local, gọi vài API, kiểm tra bảng `request_log` và console log; sau đó commit.
+
+
+## Cập nhật 2026-12-07 — Phản hồi Rung chuông vàng (đang chờ duyệt kế hoạch)
+- Feature: /Users/se140866/code/work/teacher-management-workspace/.ai/features/2026-12-07-golden-bell-feedback/
+- Phạm vi: phóng to sân thi đấu; nút Câu dễ/Câu khó + cột `difficulty`; sửa đồng bộ (server chấm đáp án qua `golden-bell:answer`, gộp sync, `revision`, `serverNow`).
+- Trạng thái: REQUIREMENTS/ANALYSIS/DESIGN/TASKS xong, chưa sửa code. Bước tiếp: user duyệt DESIGN.md.
+
+### Cập nhật 2026-12-07 (triển khai)
+- Đã code xong theo DESIGN, chưa commit. BE-1 (cột difficulty, random theo độ khó) + BE-2 (golden-bell:answer, gộp sync, revision, serverNow). build pass, jest 222 pass.
+- Kiểm chứng: xem `.ai/features/2026-12-07-golden-bell-feedback/IMPLEMENTATION_REPORT.md`.
+- Chưa thử: DB thật (cột `difficulty` qua synchronize), phòng thật với nhiều tablet, máy chiếu 1920×1080/1366×768.
+- **Deploy BE và FE cùng lúc** (BE mới từ chối `golden-bell:sync` từ tablet).
+- Bước tiếp: user thử thật → commit (BE nhánh `feat/golden-bell-feedback` từ develop; FE nhánh cùng tên trong worktree `/Users/se140866/code/work/FE_student-wt`).

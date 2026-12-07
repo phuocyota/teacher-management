@@ -9,6 +9,7 @@ import {
 import { ApiProperty, PartialType } from '@nestjs/swagger';
 import { ContentTypes } from 'src/common/enum/content-type.enum';
 import { QuestionType } from '../enum/question-type.enum';
+import { QuestionDifficulty } from '../enum/question-difficulty.enum';
 
 export class CreateQuestionDto {
   @IsOptional()
@@ -21,6 +22,17 @@ export class CreateQuestionDto {
     default: QuestionType.SINGLE_CHOICE,
   })
   type?: QuestionType;
+
+  @IsOptional()
+  @IsEnum(QuestionDifficulty)
+  @ApiProperty({
+    description: 'Độ khó câu hỏi (mặc định EASY)',
+    enum: QuestionDifficulty,
+    example: QuestionDifficulty.EASY,
+    required: false,
+    default: QuestionDifficulty.EASY,
+  })
+  difficulty?: QuestionDifficulty;
 
   @IsEnum(ContentTypes)
   @IsNotEmpty()
@@ -61,7 +73,8 @@ export class CreateQuestionDto {
   @IsUUID()
   @IsOptional()
   @ApiProperty({
-    description: 'ID cau hoi truoc do. Neu co thi cau hoi moi se duoc gan vao nextContent cua cau hoi nay',
+    description:
+      'ID cau hoi truoc do. Neu co thi cau hoi moi se duoc gan vao nextContent cua cau hoi nay',
     example: '550e8400-e29b-41d4-a716-446655440001',
     required: false,
   })
@@ -72,7 +85,8 @@ export class UpdateQuestionDto extends PartialType(CreateQuestionDto) {
   @IsUUID()
   @IsOptional()
   @ApiProperty({
-    description: 'ID question bank dung de cap nhat lien ket question_bank_question',
+    description:
+      'ID question bank dung de cap nhat lien ket question_bank_question',
     example: '2233abe3-1961-4af5-a482-542f1227d844',
     required: false,
   })

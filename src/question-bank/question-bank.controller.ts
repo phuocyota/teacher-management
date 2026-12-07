@@ -24,6 +24,7 @@ import {
   ApiBody,
 } from '@nestjs/swagger';
 import { QuestionBankService } from './services/question-bank.service';
+import { QuestionDifficulty } from 'src/question/enum/question-difficulty.enum';
 import {
   CreateQuestionBankDto,
   UpdateQuestionBankDto,
@@ -115,14 +116,22 @@ export class QuestionBankController {
     type: String,
     description: 'Danh sach questionId can loai tru, phan cach bang dau phay',
   })
+  @ApiQuery({
+    name: 'difficulty',
+    required: false,
+    enum: QuestionDifficulty,
+    description: 'Chỉ lấy câu có độ khó này (EASY hoặc HARD)',
+  })
   @ApiOkResponse({ type: QuestionResponseDto })
   findRandomQuestion(
     @Param('questionBankId', ParseUUIDPipe) questionBankId: string,
     @Query('excludeQuestionIds') excludeQuestionIds?: string,
+    @Query('difficulty') difficulty?: string,
   ) {
     return this.questionBankService.findRandomQuestion(
       questionBankId,
       this.parseQuestionIds(excludeQuestionIds),
+      this.parseDifficulty(difficulty),
     );
   }
 
@@ -294,6 +303,26 @@ export class QuestionBankController {
       questionBankId,
       file.buffer,
     );
+  }
+
+  // Độ khó không hợp lệ trả 400 thay vì lặng lẽ bỏ qua bộ lọc.
+  private parseDifficulty(value?: string): QuestionDifficulty | undefined {
+    if (!value) {
+      return undefined;
+    }
+
+    const difficulty = value.trim().toUpperCase();
+    if (
+      !Object.values(QuestionDifficulty).includes(
+        difficulty as QuestionDifficulty,
+      )
+    ) {
+      throw new BadRequestException(
+        'Độ khó không hợp lệ, chỉ nhận EASY hoặc HARD',
+      );
+    }
+
+    return difficulty as QuestionDifficulty;
   }
 
   private parseQuestionIds(value?: string): string[] {

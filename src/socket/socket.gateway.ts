@@ -13,7 +13,14 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { GoldenBellRoomStateService } from './golden-bell-room-state.service';
+import {
+  applyGoldenBellStudentAnswer,
+  getGoldenBellQuestionId,
+  mergeGoldenBellTeacherSync,
+  stampGoldenBellRoom,
+} from './golden-bell-room-rules';
 import type {
+  GoldenBellAnswerPayload,
   GoldenBellCreateRoomPayload,
   GoldenBellEndRoomPayload,
   GoldenBellJoinPayload,
@@ -107,9 +114,10 @@ export class SocketGateway
             return null;
           }
 
-          const nextRoom = this.createGoldenBellRoom(
-            roomId,
-            payload.questionBankId,
+          const nextRoom = stampGoldenBellRoom(
+            undefined,
+            this.createGoldenBellRoom(roomId, payload.questionBankId),
+            Date.now(),
           );
           await this.roomStateService.save(roomId, nextRoom);
           this.goldenBellRooms.set(roomId, nextRoom);
@@ -196,20 +204,27 @@ export class SocketGateway
         ? this.upsertGoldenBellStudent(roomWithTiming, payload.student)
         : roomWithTiming;
 
-      await this.roomStateService.save(roomId, nextRoom);
-      this.goldenBellRooms.set(roomId, nextRoom);
-      this.scheduleQuestionTimeout(roomId, nextRoom);
-      this.scheduleRoomExpiry(roomId, nextRoom);
-      this.server.to(roomName).emit('golden-bell:room-state', nextRoom);
+      const committedRoom = await this.commitRoom(
+        roomId,
+        currentRoom,
+        nextRoom,
+      );
 
-      return { ok: true, room: nextRoom };
+      return { ok: true, room: committedRoom };
     });
   }
 
   @SubscribeMessage('golden-bell:sync')
-  async handleGoldenBellSync(@MessageBody() payload: GoldenBellSyncPayload) {
+  async handleGoldenBellSync(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: GoldenBellSyncPayload,
+  ) {
     if (!payload?.roomId || !payload.room) {
       return { ok: false, message: 'roomId and room are required' };
+    }
+    // Chỉ máy giáo viên được điều khiển phòng; học sinh gửi đáp án qua golden-bell:answer.
+    if (!this.isTeacherClient(client)) {
+      return { ok: false, message: 'Teacher authentication is required' };
     }
 
     const roomId = this.normalizeRoomId(payload.roomId);
@@ -236,87 +251,93 @@ export class SocketGateway
         return { ok: false, message: 'Room has ended' };
       }
 
-      const isRoomReset =
-        Boolean(currentRoom.currentQuestion) && !payload.room!.currentQuestion;
-      const isSameQuestion =
-        this.getQuestionId(currentRoom.currentQuestion) ===
-          this.getQuestionId(payload.room!.currentQuestion) &&
-        currentRoom.questionNo === payload.room!.questionNo;
-      const requestedStudents = payload.room!.students || [];
-      const nextStudents = requestedStudents.map((student) => {
-        const currentStudent = currentRoom.students?.find(
-          (item) => item.id === student.id,
-        );
+      const merged = mergeGoldenBellTeacherSync(
+        currentRoom,
+        payload.room!,
+        Date.now(),
+      );
+      if (!merged.ok) {
+        return { ok: false, message: merged.message, room: currentRoom };
+      }
 
-        // Revival belongs to the server. Ignore snapshots sent before it was committed,
-        // and do not accept answers for the round the revived student must skip.
-        if (
-          !isRoomReset &&
-          currentStudent &&
-          ((student.revivalCount || 0) !== (currentStudent.revivalCount || 0) ||
-            (currentStudent.resumeFromQuestionNo || 0) >
-              (payload.room!.questionNo || 0))
-        ) {
-          return currentStudent;
-        }
-
-        if (
-          !isRoomReset &&
-          isSameQuestion &&
-          currentStudent &&
-          (currentStudent.status === 'eliminated' ||
-            (currentStudent.status === 'passed' && student.status === 'active'))
-        ) {
-          return {
-            ...student,
-            status: currentStudent.status,
-            lastQuestionNo: currentStudent.lastQuestionNo,
-            eliminatedReason: currentStudent.eliminatedReason,
-          };
-        }
-
-        return isRoomReset
-          ? {
-              ...student,
-              resumeFromQuestionNo: 0,
-              revivalCount: 0,
-              revivedAt: undefined,
-            }
-          : {
-              ...student,
-              resumeFromQuestionNo: currentStudent?.resumeFromQuestionNo,
-              revivalCount: currentStudent?.revivalCount,
-              revivedAt: currentStudent?.revivedAt,
-            };
-      });
-
-      const nextRoom = this.ensureQuestionTiming({
-        ...currentRoom,
-        ...payload.room,
+      const nextRoom = await this.commitRoom(
         roomId,
-        code: currentRoom.code || roomId,
-        questionBankId: currentRoom.questionBankId,
-        status: payload.room!.currentQuestion ? 'RUNNING' : 'WAITING',
-        createdAt: currentRoom.createdAt,
-        expiresAt: currentRoom.expiresAt,
-        endedAt: null,
-        students: nextStudents,
-        usedQuestionIds: payload.room!.usedQuestionIds || [],
-        questionEndedAt:
-          isSameQuestion && currentRoom.questionEndedAt
-            ? currentRoom.questionEndedAt
-            : payload.room!.questionEndedAt,
-      });
-
-      await this.roomStateService.save(roomId, nextRoom);
-      this.goldenBellRooms.set(roomId, nextRoom);
-      this.scheduleQuestionTimeout(roomId, nextRoom);
-      this.scheduleRoomExpiry(roomId, nextRoom);
-      this.server
-        .to(this.getGoldenBellRoomName(roomId))
-        .emit('golden-bell:room-state', nextRoom);
-
+        currentRoom,
+        this.ensureQuestionTiming(merged.room),
+      );
       return { ok: true, room: nextRoom };
+    });
+  }
+
+  // Học sinh gửi đáp án của chính mình; server chấm và chỉ cập nhật học sinh đó.
+  @SubscribeMessage('golden-bell:answer')
+  async handleGoldenBellAnswer(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() payload: GoldenBellAnswerPayload,
+  ) {
+    if (
+      typeof payload?.roomId !== 'string' ||
+      !payload.roomId.trim() ||
+      typeof payload.studentId !== 'string' ||
+      !payload.studentId ||
+      typeof payload.questionId !== 'string' ||
+      typeof payload.answerId !== 'string' ||
+      typeof payload.questionNo !== 'number'
+    ) {
+      return { ok: false, message: 'Invalid answer payload' };
+    }
+
+    const roomId = this.normalizeRoomId(payload.roomId);
+    if (!client.rooms.has(this.getGoldenBellRoomName(roomId))) {
+      return { ok: false, message: 'Join the room before answering' };
+    }
+
+    return this.roomStateService.runExclusive(roomId, async () => {
+      const storedRoom =
+        this.goldenBellRooms.get(roomId) ||
+        (await this.roomStateService.find(roomId));
+      if (!storedRoom) return { ok: false, message: 'Room not found' };
+
+      const currentRoom = this.ensureRoomLifecycle(storedRoom);
+      if (this.isRoomExpired(currentRoom)) {
+        await this.expireRoom(roomId);
+        return { ok: false, message: 'Room expired' };
+      }
+
+      const result = applyGoldenBellStudentAnswer(
+        currentRoom,
+        {
+          studentId: payload.studentId!,
+          questionNo: payload.questionNo!,
+          questionId: payload.questionId!,
+          answerId: payload.answerId!,
+        },
+        Date.now(),
+      );
+      if (!result.ok) {
+        return {
+          ok: false,
+          message: result.message,
+          revision: currentRoom.revision || 0,
+          serverNow: new Date().toISOString(),
+        };
+      }
+      if (result.room === currentRoom) {
+        return {
+          ok: true,
+          student: result.student,
+          revision: currentRoom.revision || 0,
+          serverNow: new Date().toISOString(),
+        };
+      }
+
+      const nextRoom = await this.commitRoom(roomId, currentRoom, result.room);
+      return {
+        ok: true,
+        student: result.student,
+        revision: nextRoom.revision,
+        serverNow: nextRoom.serverNow,
+      };
     });
   }
 
@@ -452,7 +473,7 @@ export class SocketGateway
         };
       }
       const questionNo = room.questionNo || 0;
-      const nextRoom: GoldenBellRoom = {
+      const revivedRoom: GoldenBellRoom = {
         ...room,
         podiumSelections: {},
         students: room.students!.map((item) =>
@@ -471,13 +492,7 @@ export class SocketGateway
               },
         ),
       };
-      await this.roomStateService.save(roomId, nextRoom);
-      this.goldenBellRooms.set(roomId, nextRoom);
-      this.scheduleQuestionTimeout(roomId, nextRoom);
-      this.scheduleRoomExpiry(roomId, nextRoom);
-      this.server
-        .to(this.getGoldenBellRoomName(roomId))
-        .emit('golden-bell:room-state', nextRoom);
+      const nextRoom = await this.commitRoom(roomId, room, revivedRoom);
       return { ok: true, room: nextRoom };
     });
   }
@@ -513,13 +528,17 @@ export class SocketGateway
           room: this.goldenBellPodiumResults.get(roomId) || currentRoom,
         };
       }
-      const nextRoom: GoldenBellRoom = {
-        ...currentRoom,
-        status: 'FINISHED',
-        endedAt: new Date().toISOString(),
-        questionEndedAt:
-          currentRoom.questionEndedAt || new Date().toISOString(),
-      };
+      const nextRoom: GoldenBellRoom = stampGoldenBellRoom(
+        currentRoom,
+        {
+          ...currentRoom,
+          status: 'FINISHED',
+          endedAt: new Date().toISOString(),
+          questionEndedAt:
+            currentRoom.questionEndedAt || new Date().toISOString(),
+        },
+        Date.now(),
+      );
 
       await this.roomStateService.save(roomId, nextRoom);
       this.goldenBellRooms.set(roomId, nextRoom);
@@ -549,6 +568,36 @@ export class SocketGateway
       this.getGoldenBellRoomName(this.normalizeRoomId(payload.roomId)),
     );
     return { ok: true };
+  }
+
+  private isTeacherClient(client: Socket): boolean {
+    try {
+      const claims = jwt.verify(
+        String(client.handshake.auth?.token),
+        process.env.JWT_SECRET || 'secretKey',
+        { algorithms: ['HS256'] },
+      );
+      return typeof claims !== 'string' && claims.userType === 'TEACHER';
+    } catch {
+      return false;
+    }
+  }
+
+  // Lưu phòng (tăng revision, đóng dấu giờ server), hẹn giờ và phát cho cả phòng.
+  private async commitRoom(
+    roomId: string,
+    previousRoom: GoldenBellRoom | undefined,
+    room: GoldenBellRoom,
+  ): Promise<GoldenBellRoom> {
+    const nextRoom = stampGoldenBellRoom(previousRoom, room, Date.now());
+    await this.roomStateService.save(roomId, nextRoom);
+    this.goldenBellRooms.set(roomId, nextRoom);
+    this.scheduleQuestionTimeout(roomId, nextRoom);
+    this.scheduleRoomExpiry(roomId, nextRoom);
+    this.server
+      .to(this.getGoldenBellRoomName(roomId))
+      .emit('golden-bell:room-state', nextRoom);
+    return nextRoom;
   }
 
   private createGoldenBellRoom(
@@ -672,12 +721,16 @@ export class SocketGateway
       return;
     }
 
-    const expiredRoom: GoldenBellRoom = {
-      ...room,
-      status: 'EXPIRED',
-      endedAt: room.endedAt || new Date().toISOString(),
-      questionEndedAt: room.questionEndedAt || new Date().toISOString(),
-    };
+    const expiredRoom: GoldenBellRoom = stampGoldenBellRoom(
+      room,
+      {
+        ...room,
+        status: 'EXPIRED',
+        endedAt: room.endedAt || new Date().toISOString(),
+        questionEndedAt: room.questionEndedAt || new Date().toISOString(),
+      },
+      Date.now(),
+    );
     const roomName = this.getGoldenBellRoomName(roomId);
 
     this.server.to(roomName).emit('golden-bell:room-state', expiredRoom);
@@ -778,11 +831,15 @@ export class SocketGateway
 
           return student;
         });
-        const nextRoom: GoldenBellRoom = {
-          ...currentRoom,
-          students,
-          questionEndedAt: new Date().toISOString(),
-        };
+        const nextRoom: GoldenBellRoom = stampGoldenBellRoom(
+          currentRoom,
+          {
+            ...currentRoom,
+            students,
+            questionEndedAt: new Date().toISOString(),
+          },
+          Date.now(),
+        );
 
         await this.roomStateService.save(roomId, nextRoom);
         this.goldenBellRooms.set(roomId, nextRoom);
@@ -803,12 +860,7 @@ export class SocketGateway
   }
 
   private getQuestionId(question: unknown): string {
-    if (!question || typeof question !== 'object' || !('id' in question)) {
-      return '';
-    }
-
-    const id = question.id;
-    return typeof id === 'string' || typeof id === 'number' ? String(id) : '';
+    return getGoldenBellQuestionId(question);
   }
 
   private clearQuestionTimer(roomId: string): void {

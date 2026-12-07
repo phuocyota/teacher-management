@@ -1,6 +1,7 @@
 import { AnswerEntity } from 'src/answer/answer.entity';
 import { ContentTypes } from 'src/common/enum/content-type.enum';
 import { QuestionEntity } from 'src/question/question.entity';
+import { QuestionDifficulty } from 'src/question/enum/question-difficulty.enum';
 import { QuestionBankQuestionEntity } from 'src/question-bank-question/question-bank-question.entity';
 import { QuestionBankSectionEntity } from 'src/question-bank-section/question-bank-section.entity';
 import { QuestionBankEntity } from '../question-bank.entity';
@@ -347,6 +348,44 @@ describe('QuestionBankService', () => {
     expect(queryBuilder.andWhere).toHaveBeenCalledWith(
       'question.id NOT IN (:...excludeQuestionIds)',
       { excludeQuestionIds: ['question-3'] },
+    );
+    expect(queryBuilder.andWhere).not.toHaveBeenCalledWith(
+      'question.difficulty = :difficulty',
+      expect.anything(),
+    );
+  });
+
+  it('chỉ lấy câu đúng độ khó khi giáo viên chọn câu khó', async () => {
+    const deps = createServiceDependencies();
+    deps.questionBankRepo.findOne.mockResolvedValue({ id: 'bank-1' });
+    deps.answerRepo.find.mockResolvedValue([]);
+
+    const queryBuilder = {
+      innerJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue({
+        id: 'question-hard',
+        isRoot: true,
+        nextContent: null,
+        difficulty: QuestionDifficulty.HARD,
+      }),
+    };
+    deps.questionRepo.createQueryBuilder.mockReturnValue(queryBuilder);
+
+    const service = createService(deps);
+    const question = await service.findRandomQuestion(
+      'bank-1',
+      [],
+      QuestionDifficulty.HARD,
+    );
+
+    expect(question.id).toBe('question-hard');
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(
+      'question.difficulty = :difficulty',
+      { difficulty: QuestionDifficulty.HARD },
     );
   });
 });
