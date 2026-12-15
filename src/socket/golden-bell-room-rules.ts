@@ -25,6 +25,7 @@ const SERVER_ROOM_FIELDS = [
   'roomId',
   'code',
   'questionBankId',
+  'roomMode',
   'status',
   'createdAt',
   'expiresAt',
@@ -39,6 +40,7 @@ export type GoldenBellAnswerErrorMessage =
   | 'Room has ended'
   | 'Question mismatch'
   | 'Question closed'
+  | 'Question not started'
   | 'Student not found'
   | 'Student eliminated'
   | 'Waiting after revival'
@@ -84,6 +86,14 @@ export const stampGoldenBellRoom = (
   revision: (previous?.revision || 0) + 1,
   serverNow: new Date(now).toISOString(),
 });
+
+// Câu đã phát nhưng giáo viên chưa bấm bắt đầu: chưa tính giờ, chưa nhận đáp án.
+export const isGoldenBellQuestionAwaitingStart = (
+  room: GoldenBellRoom,
+): boolean =>
+  Boolean(room.currentQuestion) &&
+  !room.questionEndedAt &&
+  room.questionAwaitingStart === true;
 
 // Câu hỏi còn nhận đáp án hay không (tính theo giờ server).
 export const isGoldenBellAnswerWindowOpen = (
@@ -136,6 +146,9 @@ export const applyGoldenBellStudentAnswer = (
     questionNo !== input.questionNo
   ) {
     return { ok: false, message: 'Question mismatch' };
+  }
+  if (isGoldenBellQuestionAwaitingStart(room)) {
+    return { ok: false, message: 'Question not started' };
   }
   if (!isGoldenBellAnswerWindowOpen(room, now)) {
     return { ok: false, message: 'Question closed' };
@@ -279,6 +292,11 @@ export const mergeGoldenBellTeacherSync = (
   const roomFields = omitFields(requestedRoom, SERVER_ROOM_FIELDS);
   const isSameQuestion = !isRoomReset && !isNewQuestion;
   const nowIso = new Date(now).toISOString();
+  // Đã bắt đầu tính giờ thì snapshot cũ không đưa câu về trạng thái chờ được.
+  const questionAwaitingStart =
+    Boolean(requestedRoom.currentQuestion) &&
+    requestedRoom.questionAwaitingStart === true &&
+    (isNewQuestion || currentRoom.questionAwaitingStart === true);
   const room: GoldenBellRoom = {
     ...currentRoom,
     ...roomFields,
@@ -290,11 +308,13 @@ export const mergeGoldenBellTeacherSync = (
       requestedRoom.questionDurationSeconds ||
       currentRoom.questionDurationSeconds,
     // Giờ bắt đầu câu do server đóng dấu để mọi máy đếm ngược giống nhau.
-    questionStartedAt: requestedRoom.currentQuestion
-      ? isSameQuestion && currentRoom.questionStartedAt
-        ? currentRoom.questionStartedAt
-        : nowIso
-      : undefined,
+    questionAwaitingStart,
+    questionStartedAt:
+      requestedRoom.currentQuestion && !questionAwaitingStart
+        ? isSameQuestion && currentRoom.questionStartedAt
+          ? currentRoom.questionStartedAt
+          : nowIso
+        : undefined,
     questionEndedAt: isSameQuestion
       ? currentRoom.questionEndedAt || requestedRoom.questionEndedAt || null
       : null,
