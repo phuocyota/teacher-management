@@ -51,6 +51,10 @@ export const ERROR_MESSAGES = {
     'selectedAnswerIds không khớp với questionId được gửi lên',
   QUESTION_BANK_NOT_IN_EXAM_SET:
     'Question bank không nằm trong exam set được chọn',
+
+  // School year errors
+  SCHOOL_YEAR_CODE_EXISTS: 'Mã niên khóa đã tồn tại',
+  SCHOOL_YEAR_INVALID_DATES: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc',
 };
 
 /**
@@ -79,4 +83,6 @@ export const ENTITY_NAMES = {
   EXAM_SET: 'Bộ đề thi',
   EXAM_SET_QUESTION_BANK: 'Liên kết bộ đề thi và ngân hàng câu hỏi',
   ZONE: 'Khu vực',
+  SCHOOL_YEAR: 'Niên khóa',
+  STUDENT_SCHOOL_YEAR: 'Liên kết học sinh và niên khóa',
 };

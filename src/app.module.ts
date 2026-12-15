@@ -74,6 +74,10 @@ import { VersionEntity } from './version/version.entity';
 import { VersionModule } from './version/version.module';
 import { RequestLogEntity } from './request-log/request-log.entity';
 import { RequestLogModule } from './request-log/request-log.module';
+import { SchoolYearModule } from './school-year/school-year.module';
+import { SchoolYearEntity } from './school-year/school-year.entity';
+import { StudentSchoolYearModule } from './student-school-year/student-school-year.module';
+import { StudentSchoolYearEntity } from './student-school-year/student-school-year.entity';
 
 @Module({
   imports: [
@@ -133,6 +137,8 @@ import { RequestLogModule } from './request-log/request-log.module';
           GoldenBellRoomStateEntity,
           VersionEntity,
           RequestLogEntity,
+          SchoolYearEntity,
+          StudentSchoolYearEntity,
         ],
         synchronize: true,
       }),
@@ -164,6 +170,8 @@ import { RequestLogModule } from './request-log/request-log.module';
     ZoneModule,
     VersionModule,
     RequestLogModule,
+    SchoolYearModule,
+    StudentSchoolYearModule,
   ],
   providers: [
     AppService,
