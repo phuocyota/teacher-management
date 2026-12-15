@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AttemptService } from './attempt.service';
 import { AttemptController } from './attempt.controller';
 import { AttemptEntity } from './attempt.entity';
+import { SubjectModule } from 'src/subject/subject.module';
 import { StudentModule } from 'src/student/student.module';
 import { QuestionBankModule } from 'src/question-bank/question-bank.module';
 import { ExamSetModule } from 'src/exam-set/exam-set.module';
@@ -34,6 +35,7 @@ import { PublicAttemptController } from './public-attempt.controller';
     QuestionBankModule,
     ExamSetModule,
     ExamSetQuestionBankModule,
+    SubjectModule,
   ],
   providers: [AttemptService],
   controllers: [AttemptController, PublicAttemptController],

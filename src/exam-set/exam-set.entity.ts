@@ -2,6 +2,7 @@ import { BaseEntity } from 'src/common/sql/base.entity';
 import { Column, Entity, JoinColumn, ManyToOne } from 'typeorm';
 import { ExamSetStatus } from './enum/exam-set-status.enum';
 import { ClassEntity } from 'src/class/class.entity';
+import { SchoolYearEntity } from 'src/school-year/school-year.entity';
 
 @Entity('exam_set')
 export class ExamSetEntity extends BaseEntity {
@@ -45,6 +46,17 @@ export class ExamSetEntity extends BaseEntity {
   @ManyToOne(() => ClassEntity, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'class_id' })
   class?: ClassEntity;
+
+  @Column({
+    name: 'school_year_id',
+    type: 'uuid',
+    nullable: true,
+  })
+  schoolYearId?: string | null; // ID niên khóa của bộ đề thi
+
+  @ManyToOne(() => SchoolYearEntity, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'school_year_id' })
+  schoolYear?: SchoolYearEntity | null;
 
   @Column({
     name: 'status',

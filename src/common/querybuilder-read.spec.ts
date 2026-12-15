@@ -126,6 +126,8 @@ describe('joined read queries', () => {
       repo,
       db.getRepository(ExamSetClassEntity),
       {} as any,
+      {} as any,
+      {} as any,
     );
     jest
       .spyOn(service as any, 'findOneEntity')
@@ -149,5 +151,60 @@ describe('joined read queries', () => {
       [10, 2],
       [7, 0],
     ]);
+  });
+
+  it('lọc bộ đề theo niên khóa và trả về schoolYearId', async () => {
+    const repo = db.getRepository(ExamSetEntity);
+    const query = repo.createQueryBuilder('es');
+    jest.spyOn(repo, 'createQueryBuilder').mockReturnValue(query);
+    jest
+      .spyOn(query, 'getManyAndCount')
+      .mockResolvedValue([[{ id: 'es1', schoolYearId: 'sy1' } as any], 1]);
+    const service = new ExamSetService(
+      repo,
+      {} as any,
+      { find: jest.fn().mockResolvedValue([]) } as any,
+      {} as any,
+      {} as any,
+      { getAllowedSubjectIds: jest.fn().mockResolvedValue(['kns']) } as any,
+    );
+    const result = await service.findAll(
+      1,
+      10,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'sy1',
+    );
+    const [sql, params] = query.getQueryAndParameters();
+    expect(sql).toContain('"es"."school_year_id" = $1');
+    expect(sql).toContain('rc.subject_id NOT IN ($2)');
+    expect(params).toEqual(['sy1', 'kns']);
+    expect(result.data[0].schoolYearId).toBe('sy1');
+  });
+
+  it('gán và gỡ niên khóa khi cập nhật bộ đề', async () => {
+    const record: any = { id: 'es1', schoolYearId: null };
+    const schoolYearService = { findOne: jest.fn().mockResolvedValue({}) };
+    const service = new ExamSetService(
+      {
+        findOne: jest.fn().mockResolvedValue(record),
+        save: jest.fn((item) => Promise.resolve(item)),
+      } as any,
+      {} as any,
+      { find: jest.fn().mockResolvedValue([]) } as any,
+      {} as any,
+      schoolYearService as any,
+      {} as any,
+    );
+    const assigned = await service.update('es1', { schoolYearId: 'sy1' });
+    expect(schoolYearService.findOne).toHaveBeenCalledWith('sy1');
+    expect(assigned.schoolYearId).toBe('sy1');
+    const kept = await service.update('es1', { name: 'Tên mới' });
+    expect(kept.schoolYearId).toBe('sy1');
+    const cleared = await service.update('es1', { schoolYearId: null });
+    expect(cleared.schoolYearId).toBeNull();
   });
 });

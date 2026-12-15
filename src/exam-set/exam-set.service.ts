@@ -18,6 +18,8 @@ import {
 } from './dto/exam-set.dto';
 import { ExamSetStatus } from './enum/exam-set-status.enum';
 import { ClassService } from 'src/class/class.service';
+import { SubjectService } from 'src/subject/subject.service';
+import { SchoolYearService } from 'src/school-year/school-year.service';
 import { ExamSetQuestionBankEntity } from 'src/exam-set-question-bank/exam-set-question-bank.entity';
 import { QuestionBankQuestionEntity } from 'src/question-bank-question/question-bank-question.entity';
 import { JwtPayload } from 'src/common/interface/jwt-payload.interface';
@@ -35,16 +37,22 @@ export class ExamSetService {
     @InjectRepository(ExamSetClassEntity)
     private readonly examSetClassRepo: Repository<ExamSetClassEntity>,
     private readonly classService: ClassService,
+    private readonly schoolYearService: SchoolYearService,
+    private readonly subjectService: SubjectService,
   ) {}
 
   async create(dto: CreateExamSetDto): Promise<ExamSetResponseDto> {
     const classIds = await this.resolveValidatedClassIds(dto);
+    if (dto.schoolYearId) {
+      await this.schoolYearService.findOne(dto.schoolYearId);
+    }
     const record = this.examSetRepo.create({
       name: dto.name,
       description: dto.description,
       image: dto.image,
       status: dto.status ?? ExamSetStatus.DRAFT,
       classId: classIds[0],
+      schoolYearId: dto.schoolYearId ?? null,
     });
 
     const savedRecord = await this.examSetRepo.save(record);
@@ -61,6 +69,8 @@ export class ExamSetService {
     subjectId?: string,
     status?: ExamSetStatus,
     search?: string,
+    schoolYearId?: string,
+    user?: JwtPayload,
   ): Promise<PaginationResponseDto<ExamSetResponseDto>> {
     const skip = (page - 1) * size;
 
@@ -88,6 +98,28 @@ export class ExamSetService {
       qb.andWhere(
         '(linkedClass.subjectId = :subjectId OR legacyClass.subjectId = :subjectId)',
         { subjectId },
+      );
+    }
+
+    if (schoolYearId) {
+      qb.andWhere('es.schoolYearId = :schoolYearId', { schoolYearId });
+    }
+
+    // Học sinh chỉ thấy bộ đề khi lớp học đủ các môn trong bộ đề
+    const allowedSubjectIds =
+      await this.subjectService.getAllowedSubjectIds(user);
+    if (allowedSubjectIds) {
+      qb.andWhere(
+        `NOT EXISTS (
+          SELECT 1 FROM class rc
+          WHERE rc.subject_id NOT IN (:...allowedSubjectIds) AND (
+            rc.id = es.class_id OR EXISTS (
+              SELECT 1 FROM exam_set_class resc
+              WHERE resc.class_id = rc.id AND resc.exam_set_id = es.id
+            )
+          )
+        )`,
+        { allowedSubjectIds },
       );
     }
 
@@ -228,6 +260,7 @@ export class ExamSetService {
       image: record.image,
       classId: classIds[0],
       classIds,
+      schoolYearId: record.schoolYearId ?? null,
       status: record.status,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
@@ -283,6 +316,13 @@ export class ExamSetService {
 
     if (dto.status !== undefined) {
       record.status = dto.status;
+    }
+
+    if (dto.schoolYearId !== undefined) {
+      if (dto.schoolYearId) {
+        await this.schoolYearService.findOne(dto.schoolYearId);
+      }
+      record.schoolYearId = dto.schoolYearId;
     }
 
     let classIds = currentClassIds.get(record.id) ?? [];
@@ -420,6 +460,7 @@ export class ExamSetService {
       image: examSet.image,
       classId: classIds[0],
       classIds,
+      schoolYearId: examSet.schoolYearId ?? null,
       status: examSet.status,
       createdAt: examSet.createdAt,
       updatedAt: examSet.updatedAt,

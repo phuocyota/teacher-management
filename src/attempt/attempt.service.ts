@@ -28,6 +28,7 @@ import {
 } from './dto/attempt.dto';
 import { AttemptStatus } from './enum/attempt-status.enum';
 import { CreateAttemptDto, UpdateAttemptDto } from './dto/create-attempt.dto';
+import { SubjectService } from 'src/subject/subject.service';
 import { ExamSetService } from 'src/exam-set/exam-set.service';
 import { JwtPayload } from 'src/common/interface/jwt-payload.interface';
 import { isAdminUserType, UserType } from 'src/common/enum/user-type.enum';
@@ -109,6 +110,7 @@ export class AttemptService {
     private readonly questionBankQuestionPayloadService: QuestionBankQuestionPayloadService,
     private readonly examSetService: ExamSetService,
     private readonly examSetQuestionBankService: ExamSetQuestionBankService,
+    private readonly subjectService: SubjectService,
   ) {}
 
   async create(dto: CreateAttemptDto): Promise<AttemptEntity> {
@@ -148,6 +150,11 @@ export class AttemptService {
     if (dto.examSetId) {
       await this.validateExamSetQuestionBank(dto.examSetId, dto.questionBankId);
     }
+    await this.subjectService.ensureCanTakeExam(
+      user,
+      dto.questionBankId,
+      dto.examSetId,
+    );
     await this.ensureStudentProfile(user.userId);
 
     const record = this.attemptRepo.create({

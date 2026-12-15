@@ -78,6 +78,12 @@ export class ExamSetController {
     type: String,
     description: 'Tim kiem theo ten hoac mo ta',
   })
+  @ApiQuery({
+    name: 'schoolYearId',
+    required: false,
+    type: String,
+    description: 'Lọc bộ đề theo ID niên khóa',
+  })
   @ApiOkResponse({ type: ExamSetListResponseDto })
   findAll(
     @Query('page') page?: number,
@@ -87,6 +93,9 @@ export class ExamSetController {
     @Query('subjectId') subjectId?: string,
     @Query('status') status?: ExamSetStatus,
     @Query('search') search?: string,
+    @Query('schoolYearId', new ParseUUIDPipe({ optional: true }))
+    schoolYearId?: string,
+    @User() user?: JwtPayload,
   ): Promise<PaginationResponseDto<ExamSetResponseDto>> {
     return this.examSetService.findAll(
       page,
@@ -96,6 +105,8 @@ export class ExamSetController {
       subjectId,
       status,
       search,
+      schoolYearId,
+      user,
     );
   }
 

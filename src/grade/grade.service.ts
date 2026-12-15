@@ -10,12 +10,15 @@ import {
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
 import { GradeDetailResponseDto, GradeResponseDto } from './dto/grade.dto';
 import { autoMapListToDto } from 'src/common/utils/auto-map.util';
+import { SubjectService } from 'src/subject/subject.service';
+import { JwtPayload } from 'src/common/interface/jwt-payload.interface';
 
 @Injectable()
 export class GradeService {
   constructor(
     @InjectRepository(GradeEntity)
     private readonly gradeRepo: Repository<GradeEntity>,
+    private readonly subjectService: SubjectService,
   ) {}
 
   async create(dto: CreateGradeDto): Promise<GradeEntity> {
@@ -31,12 +34,18 @@ export class GradeService {
     size = 100,
     search?: string,
     isGetAllDetail?: boolean | string,
+    schoolYearId?: string,
+    user?: JwtPayload | null,
   ): Promise<PaginationResponseDto<GradeResponseDto | GradeDetailResponseDto>> {
     const skip = (page - 1) * size;
     const shouldGetAllDetail =
       isGetAllDetail === true ||
       isGetAllDetail === 'true' ||
       isGetAllDetail === '1';
+    // Học sinh chỉ thấy môn và bộ đề mà lớp mình học
+    const allowedSubjectIds = shouldGetAllDetail
+      ? await this.subjectService.getAllowedSubjectIds(user)
+      : null;
     const gradeOrder = `CASE
       WHEN g.code ~ '^K[0-9]+$' THEN substring(g.code from 2)::integer
       WHEN g.code = 'KM' THEN 13
@@ -45,11 +54,15 @@ export class GradeService {
       ELSE 16 END`;
     const qb = this.gradeRepo.createQueryBuilder('g');
     if (shouldGetAllDetail) {
-      qb.andWhere(`EXISTS (
+      qb.andWhere(
+        `EXISTS (
         SELECT 1 FROM class c
         INNER JOIN subject s ON s.id = c.subject_id
         WHERE c.grade_id = g.id
-      )`);
+        ${allowedSubjectIds ? 'AND c.subject_id IN (:...allowedSubjectIds)' : ''}
+      )`,
+        allowedSubjectIds ? { allowedSubjectIds } : {},
+      );
     }
     if (search) {
       qb.andWhere('(g.name ILIKE :search OR g.code ILIKE :search)', {
@@ -79,16 +92,28 @@ export class GradeService {
         FROM grade g
         LEFT JOIN class c ON c.grade_id = g.id
         LEFT JOIN subject s ON s.id = c.subject_id
-        LEFT JOIN exam_set es ON es.class_id = c.id OR EXISTS (
+          AND ($3::uuid[] IS NULL OR s.id = ANY($3::uuid[]))
+        LEFT JOIN exam_set es ON (es.class_id = c.id OR EXISTS (
           SELECT 1 FROM exam_set_class esc
           WHERE esc.class_id = c.id AND esc.exam_set_id = es.id
-        )
+        )) AND ($2::uuid IS NULL OR es.school_year_id = $2::uuid)
+          AND ($3::uuid[] IS NULL OR NOT EXISTS (
+            SELECT 1 FROM class rc
+            WHERE rc.subject_id <> ALL($3::uuid[]) AND (
+              rc.id = es.class_id OR EXISTS (
+                SELECT 1 FROM exam_set_class resc
+                WHERE resc.class_id = rc.id AND resc.exam_set_id = es.id
+              )
+            )
+          ))
         WHERE g.id = ANY($1::uuid[])
         ORDER BY ${gradeOrder}, g.code ASC, s.name ASC, es.name ASC,
           c.order_number ASC, c.id ASC, es.id ASC
       `;
       const rawDetails = await this.gradeRepo.query(detailSql, [
         grades.map((grade) => grade.id),
+        schoolYearId ?? null,
+        allowedSubjectIds,
       ]);
 
       const detailMap = new Map<string, GradeDetailResponseDto>();

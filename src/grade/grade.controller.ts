@@ -32,6 +32,9 @@ import { RolesGuard } from 'src/common/guard/roles.guard';
 import { Roles } from 'src/common/decorator/roles.decorator';
 import { UserType } from 'src/common/enum/user-type.enum';
 import { Public } from 'src/common/decorator/public.decorator';
+import { OptionalAuthGuard } from 'src/common/guard/optional-auth.guard';
+import { User } from 'src/common/decorator/user.decorator';
+import type { JwtPayload } from 'src/common/interface/jwt-payload.interface';
 
 @ApiTags('Grade')
 @ApiExtraModels(GradeListResponseDto, GradeDetailListResponseDto)
@@ -51,6 +54,7 @@ export class GradeController {
 
   @Get()
   @Public()
+  @UseGuards(OptionalAuthGuard)
   @ApiOperation({ summary: 'Lay danh sach Khoi' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'size', required: false, type: Number })
@@ -66,6 +70,12 @@ export class GradeController {
     type: Boolean,
     description: 'Lay chi tiet mon hoc va bo de thi theo tung khoi',
   })
+  @ApiQuery({
+    name: 'schoolYearId',
+    required: false,
+    type: String,
+    description: 'Lọc bộ đề theo ID niên khóa (dùng với isGetAllDetail)',
+  })
   @ApiOkResponse({
     schema: {
       oneOf: [
@@ -79,8 +89,18 @@ export class GradeController {
     @Query('size') size?: number,
     @Query('search') search?: string,
     @Query('isGetAllDetail') isGetAllDetail?: string,
+    @Query('schoolYearId', new ParseUUIDPipe({ optional: true }))
+    schoolYearId?: string,
+    @User() user?: JwtPayload | null,
   ): Promise<PaginationResponseDto<GradeResponseDto | GradeDetailResponseDto>> {
-    return this.gradeService.findAll(page, size, search, isGetAllDetail);
+    return this.gradeService.findAll(
+      page,
+      size,
+      search,
+      isGetAllDetail,
+      schoolYearId,
+      user,
+    );
   }
 
   @Get(':id')

@@ -43,6 +43,14 @@ export class ExamSetResponseDto extends BaseDto {
   classIds?: string[];
 
   @ApiProperty({
+    description: 'ID niên khóa của bộ đề',
+    example: '4233abe3-1961-4af5-a482-542f1227d844',
+    required: false,
+    nullable: true,
+  })
+  schoolYearId?: string | null;
+
+  @ApiProperty({
     description: 'Trang thai bo de',
     example: ExamSetStatus.DRAFT,
     enum: ExamSetStatus,

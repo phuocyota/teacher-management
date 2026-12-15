@@ -1,3 +1,5 @@
+import { ForbiddenException } from '@nestjs/common';
+import { UserType } from 'src/common/enum/user-type.enum';
 import { ContentTypes } from 'src/common/enum/content-type.enum';
 import { AttemptService } from './attempt.service';
 import { QuestionType } from 'src/question/enum/question-type.enum';
@@ -346,6 +348,23 @@ describe('AttemptService', () => {
       }),
     );
   });
+
+  it('không tạo bài làm khi lớp của học sinh không học môn của đề', async () => {
+    const deps = createServiceDependencies();
+    const service = createService(deps);
+    deps.questionBankService.findOne.mockResolvedValue({ id: 'bank-1' });
+    deps.subjectService.ensureCanTakeExam.mockRejectedValue(
+      new ForbiddenException(),
+    );
+
+    await expect(
+      service.start(
+        { questionBankId: 'bank-1' },
+        { userId: 'student-1', userType: UserType.STUDENT },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(deps.attemptRepo.save).not.toHaveBeenCalled();
+  });
 });
 
 function createServiceDependencies() {
@@ -389,6 +408,9 @@ function createServiceDependencies() {
       findOne: jest.fn(),
     },
     examSetQuestionBankService: {},
+    subjectService: {
+      ensureCanTakeExam: jest.fn(),
+    },
   };
 
   const repositories = new Map<unknown, unknown>([
@@ -433,5 +455,6 @@ function createService(deps = createServiceDependencies()): AttemptService {
     deps.questionBankQuestionPayloadService as any,
     deps.examSetService as any,
     deps.examSetQuestionBankService as any,
+    deps.subjectService as any,
   );
 }

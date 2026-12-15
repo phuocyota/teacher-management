@@ -51,6 +51,7 @@ export const ERROR_MESSAGES = {
     'selectedAnswerIds không khớp với questionId được gửi lên',
   QUESTION_BANK_NOT_IN_EXAM_SET:
     'Question bank không nằm trong exam set được chọn',
+  SUBJECT_NOT_OPEN_FOR_GROUP: 'Lớp của bạn không học môn của đề thi này',
 
   // School year errors
   SCHOOL_YEAR_CODE_EXISTS: 'Mã niên khóa đã tồn tại',
