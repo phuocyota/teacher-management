@@ -11,7 +11,9 @@ import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
 import { GradeDetailResponseDto, GradeResponseDto } from './dto/grade.dto';
 import { autoMapListToDto } from 'src/common/utils/auto-map.util';
 import { SubjectService } from 'src/subject/subject.service';
+import { SchoolYearService } from 'src/school-year/school-year.service';
 import { JwtPayload } from 'src/common/interface/jwt-payload.interface';
+import { isAdminUserType } from 'src/common/enum/user-type.enum';
 
 @Injectable()
 export class GradeService {
@@ -19,6 +21,7 @@ export class GradeService {
     @InjectRepository(GradeEntity)
     private readonly gradeRepo: Repository<GradeEntity>,
     private readonly subjectService: SubjectService,
+    private readonly schoolYearService: SchoolYearService,
   ) {}
 
   async create(dto: CreateGradeDto): Promise<GradeEntity> {
@@ -78,6 +81,12 @@ export class GradeService {
         return { data: [], page, size, total };
       }
 
+      // Không truyền niên khóa thì mặc định lấy niên khóa hiện tại; admin vẫn xem tất cả
+      const isAdmin = !!user && isAdminUserType(user.userType);
+      const effectiveSchoolYearId =
+        schoolYearId ||
+        (isAdmin ? null : await this.schoolYearService.findCurrentId());
+
       const detailSql = `
         SELECT
           g.id AS "gradeId",
@@ -112,7 +121,7 @@ export class GradeService {
       `;
       const rawDetails = await this.gradeRepo.query(detailSql, [
         grades.map((grade) => grade.id),
-        schoolYearId ?? null,
+        effectiveSchoolYearId,
         allowedSubjectIds,
       ]);
 

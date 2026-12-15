@@ -56,3 +56,13 @@
 - Chưa thử: DB thật (cột `difficulty` qua synchronize), phòng thật với nhiều tablet, máy chiếu 1920×1080/1366×768.
 - **Deploy BE và FE cùng lúc** (BE mới từ chối `golden-bell:sync` từ tablet).
 - Bước tiếp: user thử thật → commit (BE nhánh `feat/golden-bell-feedback` từ develop; FE nhánh cùng tên trong worktree `/Users/se140866/code/work/FE_student-wt`).
+
+### Deploy 2026-12-07 14:44 (+07)
+- BE `b310e55` (develop) → /var/www/teacher-management qua `npm run deploy`; `teacher-management` và `golden-bell-socket` online, socket có `golden-bell:answer`, API trả 400 cho difficulty sai.
+- FE `5668841` (main) → /var/www/FE_student, build dist mới.
+- Chưa thử phòng thật với tablet. Admin cần gắn nhãn câu khó.
+
+## Cập nhật 2026-12-07 — Admin web (chờ duyệt thiết kế)
+- Feature: /Users/se140866/code/work/teacher-management-workspace/.ai/features/2026-12-07-admin-web/
+- Port app WinForms `kidoedu/kido_teacher_app` lên web, repo mới `teacher_management_fe` (nhánh main = admin, Codex code). Repo này chỉ thêm origin CORS (BE-1).
+- Trạng thái: REQUIREMENTS/ANALYSIS/DESIGN/TASKS/HANDOFF xong, chưa sửa code. Chờ user duyệt + chốt domain production.

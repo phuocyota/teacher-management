@@ -773,7 +773,12 @@ export class AttemptService {
     });
 
     const buffer = await this.buildAttemptReviewPdf(review, {
-      studentName: student?.fullName ?? student?.userName ?? user.userId,
+      studentName:
+        student?.fullName ??
+        attempt.student?.fullName ??
+        student?.userName ??
+        attempt.student?.code ??
+        review.studentId,
       studentUserName: student?.userName ?? '',
       examSetName: attempt.examSet?.name ?? '',
       questionBankName: attempt.questionBank?.name ?? '',

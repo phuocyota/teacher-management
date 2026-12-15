@@ -102,6 +102,14 @@ const ZONE_STAT_TEMPLATE_PATH = join(
   'template-zone.xlsx',
 );
 
+const REPORT_STUDENT_NAME =
+  'COALESCE(user.full_name, student.full_name, user.user_name, student.code)';
+const REPORT_STUDENT_SCOPE = `(user.user_type = :userType OR (
+  user.id IS NULL AND EXISTS (
+    SELECT 1 FROM attempt archived_attempt WHERE archived_attempt.student_id = student.id
+  )
+))`;
+
 @Injectable()
 export class ReportService {
   constructor(
@@ -344,7 +352,7 @@ export class ReportService {
       .leftJoin('attempt.examSet', 'examSet')
       .select('attempt.id', 'attemptId')
       .addSelect('student.id', 'studentId')
-      .addSelect('COALESCE(user.full_name, user.user_name)', 'studentName')
+      .addSelect(REPORT_STUDENT_NAME, 'studentName')
       .addSelect('student.code', 'studentCode')
       .addSelect('studentGroup.id', 'classId')
       .addSelect('studentGroup.name', 'className')
@@ -839,16 +847,16 @@ export class ReportService {
   ): Promise<ReportStudentRow[]> {
     return this.studentRepo
       .createQueryBuilder('student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .leftJoin(
         StudentGroupEntity,
         'studentGroup',
         'studentGroup.id = student.student_group_id',
       )
       .leftJoin('studentGroup.school', 'school')
-      .select('user.id', 'id')
-      .addSelect('user.full_name', 'fullName')
-      .addSelect('user.user_name', 'userName')
+      .select('student.id', 'id')
+      .addSelect(REPORT_STUDENT_NAME, 'fullName')
+      .addSelect("COALESCE(user.user_name, '')", 'userName')
       .addSelect('student.code', 'code')
       .addSelect('student.student_group_id', 'studentGroupId')
       .addSelect('studentGroup.name', 'studentGroupName')
@@ -857,8 +865,8 @@ export class ReportService {
       .addSelect('school.name', 'shoolName')
       .addSelect('school.code', 'schoolCode')
       .where('student.student_group_id = :groupId', { groupId })
-      .andWhere('user.user_type = :userType', { userType: UserType.STUDENT })
-      .orderBy('COALESCE(user.full_name, user.user_name)', 'ASC')
+      .andWhere(REPORT_STUDENT_SCOPE, { userType: UserType.STUDENT })
+      .orderBy(REPORT_STUDENT_NAME, 'ASC')
       .getRawMany<ReportStudentRow>();
   }
 
@@ -867,16 +875,16 @@ export class ReportService {
   ): Promise<ReportStudentOptionDto> {
     const row = await this.studentRepo
       .createQueryBuilder('student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .leftJoin(
         StudentGroupEntity,
         'studentGroup',
         'studentGroup.id = student.student_group_id',
       )
       .leftJoin('studentGroup.school', 'school')
-      .select('user.id', 'id')
-      .addSelect('user.full_name', 'fullName')
-      .addSelect('user.user_name', 'userName')
+      .select('student.id', 'id')
+      .addSelect(REPORT_STUDENT_NAME, 'fullName')
+      .addSelect("COALESCE(user.user_name, '')", 'userName')
       .addSelect('student.code', 'code')
       .addSelect('student.student_group_id', 'studentGroupId')
       .addSelect('studentGroup.name', 'studentGroupName')
@@ -885,7 +893,7 @@ export class ReportService {
       .addSelect('school.name', 'shoolName')
       .addSelect('school.code', 'schoolCode')
       .where('student.id = :studentId', { studentId })
-      .andWhere('user.user_type = :userType', { userType: UserType.STUDENT })
+      .andWhere(REPORT_STUDENT_SCOPE, { userType: UserType.STUDENT })
       .getRawOne<ReportStudentRow>();
 
     if (!row) {
@@ -917,16 +925,16 @@ export class ReportService {
   ): Promise<ReportStudentOptionDto | null> {
     const row = await this.studentRepo
       .createQueryBuilder('student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .leftJoin(
         StudentGroupEntity,
         'studentGroup',
         'studentGroup.id = student.student_group_id',
       )
       .leftJoin('studentGroup.school', 'school')
-      .select('user.id', 'id')
-      .addSelect('user.full_name', 'fullName')
-      .addSelect('user.user_name', 'userName')
+      .select('student.id', 'id')
+      .addSelect(REPORT_STUDENT_NAME, 'fullName')
+      .addSelect("COALESCE(user.user_name, '')", 'userName')
       .addSelect('student.code', 'code')
       .addSelect('student.student_group_id', 'studentGroupId')
       .addSelect('studentGroup.name', 'studentGroupName')
@@ -935,8 +943,8 @@ export class ReportService {
       .addSelect('school.name', 'shoolName')
       .addSelect('school.code', 'schoolCode')
       .where('student.student_group_id = :groupId', { groupId })
-      .andWhere('user.id = :studentId', { studentId })
-      .andWhere('user.user_type = :userType', { userType: UserType.STUDENT })
+      .andWhere('student.id = :studentId', { studentId })
+      .andWhere(REPORT_STUDENT_SCOPE, { userType: UserType.STUDENT })
       .getRawOne<ReportStudentRow>();
 
     if (!row) {
@@ -993,7 +1001,7 @@ export class ReportService {
 
     const qb = this.studentRepo
       .createQueryBuilder('student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .innerJoin(
         StudentGroupEntity,
         'studentGroup',
@@ -1001,8 +1009,8 @@ export class ReportService {
       )
       .leftJoin(AttemptEntity, 'attempt', attemptJoinConditions.join(' AND '))
       .select('student.id', 'studentId')
-      .addSelect('user.full_name', 'fullName')
-      .addSelect('user.user_name', 'userName')
+      .addSelect(REPORT_STUDENT_NAME, 'fullName')
+      .addSelect("COALESCE(user.user_name, '')", 'userName')
       .addSelect('student.code', 'studentCode')
       .addSelect('studentGroup.id', 'studentGroupId')
       .addSelect('studentGroup.name', 'studentGroupName')
@@ -1014,7 +1022,7 @@ export class ReportService {
         'latestAttemptAt',
       )
       .where('studentGroup.schoolId = :schoolId')
-      .andWhere('user.user_type = :userType')
+      .andWhere(REPORT_STUDENT_SCOPE)
       .setParameters(params)
       .groupBy('student.id')
       .addGroupBy('user.full_name')
@@ -1023,7 +1031,7 @@ export class ReportService {
       .addGroupBy('studentGroup.id')
       .addGroupBy('studentGroup.name')
       .orderBy('studentGroup.name', 'ASC')
-      .addOrderBy('COALESCE(user.full_name, user.user_name)', 'ASC');
+      .addOrderBy(REPORT_STUDENT_NAME, 'ASC');
 
     if (accessScope.groupIds?.length) {
       qb.andWhere('studentGroup.id IN (:...accessGroupIds)', {
@@ -1066,14 +1074,14 @@ export class ReportService {
 
     return this.studentRepo
       .createQueryBuilder('student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .leftJoin(AttemptEntity, 'attempt', attemptJoinConditions.join(' AND '))
       .leftJoin('attempt.examSet', 'examSet')
       .leftJoin('attempt.questionBank', 'questionBank')
       .select('student.id', 'studentId')
       .addSelect('student.code', 'studentCode')
-      .addSelect('user.full_name', 'fullName')
-      .addSelect('user.user_name', 'userName')
+      .addSelect(REPORT_STUDENT_NAME, 'fullName')
+      .addSelect("COALESCE(user.user_name, '')", 'userName')
       .addSelect('attempt.id', 'attemptId')
       .addSelect('attempt.examSetId', 'examSetId')
       .addSelect('examSet.name', 'examSetName')
@@ -1084,9 +1092,9 @@ export class ReportService {
       .addSelect('attempt.submitted_at', 'submittedAt')
       .addSelect('attempt.score', 'score')
       .where('student.student_group_id = :groupId')
-      .andWhere('user.user_type = :userType')
+      .andWhere(REPORT_STUDENT_SCOPE)
       .setParameters(params)
-      .orderBy('COALESCE(user.full_name, user.user_name)', 'ASC')
+      .orderBy(REPORT_STUDENT_NAME, 'ASC')
       .addOrderBy('attempt.started_at', 'DESC')
       .getRawMany<ClassAttemptScoreExportRow>();
   }
@@ -1155,7 +1163,7 @@ export class ReportService {
     const row = await this.attemptRepo
       .createQueryBuilder('attempt')
       .innerJoin('attempt.student', 'student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .leftJoin('student.studentGroup', 'studentGroup')
       .leftJoin('studentGroup.school', 'school')
       .leftJoin('attempt.examSet', 'examSet')
@@ -1166,7 +1174,7 @@ export class ReportService {
       .addSelect('attempt.submitted_at', 'submittedAt')
       .addSelect('student.id', 'studentId')
       .addSelect('student.code', 'studentCode')
-      .addSelect('user.full_name', 'studentFullName')
+      .addSelect(REPORT_STUDENT_NAME, 'studentFullName')
       .addSelect('user.user_name', 'studentUserName')
       .addSelect('studentGroup.id', 'groupId')
       .addSelect('studentGroup.name', 'groupName')
@@ -1309,7 +1317,7 @@ export class ReportService {
 
     return this.studentRepo
       .createQueryBuilder('student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .leftJoin(AttemptEntity, 'attempt', attemptJoinConditions.join(' AND '))
       .leftJoin('attempt.examSet', 'examSet')
       .leftJoin('attempt.questionBank', 'questionBank')
@@ -1321,8 +1329,8 @@ export class ReportService {
       )
       .select('student.id', 'studentId')
       .addSelect('student.code', 'studentCode')
-      .addSelect('user.full_name', 'fullName')
-      .addSelect('user.user_name', 'userName')
+      .addSelect(REPORT_STUDENT_NAME, 'fullName')
+      .addSelect("COALESCE(user.user_name, '')", 'userName')
       .addSelect('attempt.id', 'attemptId')
       .addSelect('examSet.name', 'examSetName')
       .addSelect('questionBank.name', 'questionBankName')
@@ -1331,9 +1339,9 @@ export class ReportService {
       .addSelect('attempt.submitted_at', 'submittedAt')
       .addSelect('attempt.score', 'score')
       .where('student.student_group_id = :groupId')
-      .andWhere('user.user_type = :userType')
+      .andWhere(REPORT_STUDENT_SCOPE)
       .setParameters(params)
-      .orderBy('COALESCE(user.full_name, user.user_name)', 'ASC')
+      .orderBy(REPORT_STUDENT_NAME, 'ASC')
       .addOrderBy('attempt.started_at', 'DESC')
       .getRawMany<ClassSheetRawRow>();
   }
@@ -1491,7 +1499,7 @@ export class ReportService {
 
     const qb = this.studentRepo
       .createQueryBuilder('student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .innerJoin(
         StudentGroupEntity,
         'studentGroup',
@@ -1502,16 +1510,16 @@ export class ReportService {
       .addSelect('student.code', 'studentCode')
       .addSelect('studentGroup.id', 'studentGroupId')
       .addSelect('studentGroup.name', 'studentGroupName')
-      .addSelect('user.full_name', 'fullName')
-      .addSelect('user.user_name', 'userName')
+      .addSelect(REPORT_STUDENT_NAME, 'fullName')
+      .addSelect("COALESCE(user.user_name, '')", 'userName')
       .addSelect('attempt.id', 'attemptId')
       .addSelect('attempt.score', 'score')
       .addSelect('attempt.started_at', 'startedAt')
       .where('studentGroup.schoolId = :schoolId')
-      .andWhere('user.user_type = :userType')
+      .andWhere(REPORT_STUDENT_SCOPE)
       .setParameters(params)
       .orderBy('studentGroup.name', 'ASC')
-      .addOrderBy('COALESCE(user.full_name, user.user_name)', 'ASC')
+      .addOrderBy(REPORT_STUDENT_NAME, 'ASC')
       .addOrderBy('attempt.started_at', 'DESC');
 
     if (accessScope.groupIds?.length) {
@@ -1647,7 +1655,7 @@ export class ReportService {
 
     const qb = this.studentRepo
       .createQueryBuilder('student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .innerJoin(
         StudentGroupEntity,
         'studentGroup',
@@ -1661,17 +1669,17 @@ export class ReportService {
       .addSelect('studentGroup.name', 'studentGroupName')
       .addSelect('school.id', 'schoolId')
       .addSelect('school.name', 'schoolName')
-      .addSelect('user.full_name', 'fullName')
-      .addSelect('user.user_name', 'userName')
+      .addSelect(REPORT_STUDENT_NAME, 'fullName')
+      .addSelect("COALESCE(user.user_name, '')", 'userName')
       .addSelect('attempt.id', 'attemptId')
       .addSelect('attempt.score', 'score')
       .addSelect('attempt.started_at', 'startedAt')
       .where('school.zone_id = :zoneId')
-      .andWhere('user.user_type = :userType')
+      .andWhere(REPORT_STUDENT_SCOPE)
       .setParameters(params)
       .orderBy('school.name', 'ASC')
       .addOrderBy('studentGroup.name', 'ASC')
-      .addOrderBy('COALESCE(user.full_name, user.user_name)', 'ASC')
+      .addOrderBy(REPORT_STUDENT_NAME, 'ASC')
       .addOrderBy('attempt.started_at', 'DESC');
 
     if (!isAdminUserType(user.userType)) {
@@ -2057,11 +2065,11 @@ export class ReportService {
     const qb = this.attemptRepo
       .createQueryBuilder('attempt')
       .innerJoin('attempt.student', 'student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin(UserEntity, 'user', 'user.id = student.id')
       .leftJoin('student.studentGroup', 'studentGroup')
       .leftJoin('studentGroup.school', 'school')
       .leftJoin('school.zone', 'zone')
-      .where('user.user_type = :studentUserType', {
+      .where('(user.user_type = :studentUserType OR user.id IS NULL)', {
         studentUserType: UserType.STUDENT,
       });
 

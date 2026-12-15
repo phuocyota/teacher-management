@@ -79,6 +79,14 @@ export class SchoolYearService {
     return record;
   }
 
+  // ID niên khóa hiện tại; null nếu chưa đặt niên khóa nào
+  async findCurrentId(): Promise<string | null> {
+    const record = await this.schoolYearRepo.findOne({
+      where: { isCurrent: true },
+    });
+    return record?.id ?? null;
+  }
+
   async findOne(id: string): Promise<SchoolYearEntity> {
     const record = await this.schoolYearRepo.findOne({ where: { id } });
     if (!record) {

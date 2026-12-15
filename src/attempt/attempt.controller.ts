@@ -52,6 +52,8 @@ export class AttemptController {
   constructor(private readonly attemptService: AttemptService) {}
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
   @ApiOperation({ summary: 'Create attempt manually' })
   @ApiCreatedResponse({ type: AttemptResponseDto })
   create(@Body() dto: CreateAttemptDto) {
@@ -340,6 +342,8 @@ export class AttemptController {
   }
 
   @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
   @ApiOperation({ summary: 'Update attempt' })
   @ApiOkResponse({ type: AttemptResponseDto })
   update(
@@ -350,6 +354,8 @@ export class AttemptController {
   }
 
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
   @ApiOperation({ summary: 'Delete attempt' })
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.attemptService.remove(id);

@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -27,6 +28,9 @@ import {
   StudentAnswerResponseDto,
 } from './dto/student-answer.dto';
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
+import { RolesGuard } from 'src/common/guard/roles.guard';
+import { Roles } from 'src/common/decorator/roles.decorator';
+import { UserType } from 'src/common/enum/user-type.enum';
 
 @ApiTags('Student Answer')
 @ApiBearerAuth('access-token')
@@ -35,6 +39,8 @@ export class StudentAnswerController {
   constructor(private readonly studentAnswerService: StudentAnswerService) {}
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
   @ApiOperation({ summary: 'Tạo câu trả lời của học sinh' })
   @ApiCreatedResponse({ type: StudentAnswerResponseDto })
   create(@Body() dto: CreateStudentAnswerDto) {
@@ -88,6 +94,8 @@ export class StudentAnswerController {
   }
 
   @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
   @ApiOperation({ summary: 'Cập nhật câu trả lời của học sinh' })
   @ApiOkResponse({ type: StudentAnswerResponseDto })
   update(
@@ -98,6 +106,8 @@ export class StudentAnswerController {
   }
 
   @Delete(':id')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
   @ApiOperation({ summary: 'Xóa câu trả lời của học sinh' })
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.studentAnswerService.remove(id);

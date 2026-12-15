@@ -74,7 +74,8 @@ export class GradeController {
     name: 'schoolYearId',
     required: false,
     type: String,
-    description: 'Lọc bộ đề theo ID niên khóa (dùng với isGetAllDetail)',
+    description:
+      'Lọc bộ đề theo ID niên khóa (dùng với isGetAllDetail). Bỏ trống: lấy niên khóa hiện tại, riêng admin xem tất cả',
   })
   @ApiOkResponse({
     schema: {
