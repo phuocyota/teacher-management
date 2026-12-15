@@ -291,4 +291,78 @@ describe('Golden Bell revival', () => {
     await expect(revive()).rejects.toThrow('database unavailable');
     expect(emit).not.toHaveBeenCalled();
   });
+
+  it('chờ MC đọc câu hỏi: chỉ hẹn giờ loại sau khi giáo viên bấm bắt đầu', async () => {
+    await gateway.handleGoldenBellSync(client(), {
+      roomId: '123456',
+      room: {
+        ...room,
+        questionNo: 3,
+        currentQuestion: { id: 'q3' },
+        questionAwaitingStart: true,
+      },
+    });
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(room.questionStartedAt).toBeUndefined();
+    expect(room.students![1].status).toBe('active');
+
+    await gateway.handleGoldenBellSync(client(), {
+      roomId: '123456',
+      room: { ...room, questionAwaitingStart: false },
+    });
+    await jest.advanceTimersByTimeAsync(14_000);
+    expect(room.students![1].status).toBe('active');
+    await jest.advanceTimersByTimeAsync(1_000);
+    expect(room.questionEndedAt).toBeTruthy();
+    expect(room.students![1]).toMatchObject({
+      status: 'eliminated',
+      eliminatedReason: 'timeout',
+    });
+  });
+
+  it.each([
+    ['BOARD', 'BOARD'],
+    ['ONLINE', 'ONLINE'],
+    [undefined, 'ONLINE'],
+    ['khác', 'ONLINE'],
+  ])('tạo phòng với loại %s thì lưu %s', async (roomMode, expected) => {
+    const create = new SocketGateway({
+      find: jest.fn(async () => null),
+      save,
+      runExclusive: async (_id, operation) => operation(),
+    } as unknown as GoldenBellRoomStateService);
+    create.server = gateway.server;
+    const response = await create.handleGoldenBellCreateRoom(client(), {
+      questionBankId: 'bank',
+      roomMode: roomMode as GoldenBellRoom['roomMode'],
+    });
+    expect(response).toMatchObject({ ok: true, room: { roomMode: expected } });
+  });
+
+  it('sync của giáo viên không đổi được loại phòng', async () => {
+    room = { ...room, roomMode: 'BOARD' };
+    await gateway.handleGoldenBellSync(client(), {
+      roomId: '123456',
+      room: { ...room, roomMode: 'ONLINE', currentQuestion: null },
+    });
+    expect(room.roomMode).toBe('BOARD');
+  });
+
+  it('phòng thi bảng từ chối học sinh nhưng vẫn cho sân thi đấu vào', async () => {
+    room = { ...room, roomMode: 'BOARD' };
+    const before = room.students;
+    await expect(
+      gateway.handleGoldenBellJoin(client('STUDENT'), {
+        roomId: '123456',
+        student: { id: 'new', name: 'New' },
+      }),
+    ).resolves.toEqual({
+      ok: false,
+      message: 'Board room does not accept students',
+    });
+    expect(room.students).toEqual(before);
+    await expect(
+      gateway.handleGoldenBellJoin(client('STUDENT'), { roomId: '123456' }),
+    ).resolves.toMatchObject({ ok: true });
+  });
 });

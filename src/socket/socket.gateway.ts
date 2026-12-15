@@ -16,6 +16,7 @@ import { GoldenBellRoomStateService } from './golden-bell-room-state.service';
 import {
   applyGoldenBellStudentAnswer,
   getGoldenBellQuestionId,
+  isGoldenBellQuestionAwaitingStart,
   mergeGoldenBellTeacherSync,
   stampGoldenBellRoom,
 } from './golden-bell-room-rules';
@@ -26,6 +27,7 @@ import type {
   GoldenBellJoinPayload,
   GoldenBellRoom,
   GoldenBellReviveStudentPayload,
+  GoldenBellRoomMode,
   GoldenBellStudent,
   GoldenBellSyncPayload,
 } from './golden-bell.types';
@@ -116,7 +118,11 @@ export class SocketGateway
 
           const nextRoom = stampGoldenBellRoom(
             undefined,
-            this.createGoldenBellRoom(roomId, payload.questionBankId),
+            this.createGoldenBellRoom(
+              roomId,
+              payload.questionBankId,
+              payload.roomMode,
+            ),
             Date.now(),
           );
           await this.roomStateService.save(roomId, nextRoom);
@@ -178,6 +184,11 @@ export class SocketGateway
       if (this.isRoomExpired(currentRoom)) {
         await this.expireRoom(roomId);
         return { ok: false, message: 'Room expired' };
+      }
+
+      // Phòng thi bảng đen: thí sinh không vào app, chỉ có giáo viên và sân thi đấu.
+      if (currentRoom.roomMode === 'BOARD' && payload.student) {
+        return { ok: false, message: 'Board room does not accept students' };
       }
 
       if (currentRoom.status === 'FINISHED') {
@@ -603,6 +614,7 @@ export class SocketGateway
   private createGoldenBellRoom(
     roomId: string,
     questionBankId?: string,
+    roomMode?: GoldenBellRoomMode,
   ): GoldenBellRoom {
     const now = Date.now();
 
@@ -610,6 +622,7 @@ export class SocketGateway
       roomId,
       code: roomId,
       questionBankId,
+      roomMode: roomMode === 'BOARD' ? 'BOARD' : 'ONLINE',
       currentQuestion: null,
       questionNo: 0,
       usedQuestionIds: [],
@@ -782,7 +795,11 @@ export class SocketGateway
   }
 
   private ensureQuestionTiming(room: GoldenBellRoom): GoldenBellRoom {
-    if (!room.currentQuestion || room.questionEndedAt) {
+    if (
+      !room.currentQuestion ||
+      room.questionEndedAt ||
+      isGoldenBellQuestionAwaitingStart(room)
+    ) {
       return room;
     }
 

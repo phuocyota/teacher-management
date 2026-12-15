@@ -17,15 +17,21 @@ export type GoldenBellStudent = {
   [key: string]: unknown;
 };
 
+// ONLINE: đồng hồ chạy ngay khi phát câu; BOARD: thi bảng đen, chờ giáo viên bấm giờ.
+export type GoldenBellRoomMode = 'ONLINE' | 'BOARD';
+
 export type GoldenBellRoom = {
   roomId?: string;
   code?: string;
   questionBankId?: string;
+  roomMode?: GoldenBellRoomMode;
   currentQuestion?: unknown;
   questionNo?: number;
   usedQuestionIds?: string[];
   students?: GoldenBellStudent[];
   questionStartedAt?: string;
+  // Câu đã phát nhưng chờ giáo viên bấm bắt đầu tính giờ (MC đang đọc câu hỏi).
+  questionAwaitingStart?: boolean;
   questionDurationSeconds?: number;
   questionEndedAt?: string | null;
   status?: 'WAITING' | 'RUNNING' | 'FINISHED' | 'EXPIRED';
@@ -44,6 +50,7 @@ export type GoldenBellRoom = {
 
 export type GoldenBellCreateRoomPayload = {
   questionBankId?: string;
+  roomMode?: GoldenBellRoomMode;
 };
 
 export type GoldenBellJoinPayload = {

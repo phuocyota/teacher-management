@@ -264,3 +264,51 @@ describe('stampGoldenBellRoom', () => {
     expect(stampGoldenBellRoom(undefined, {}, NOW).revision).toBe(1);
   });
 });
+
+describe('chờ giáo viên bắt đầu tính giờ', () => {
+  const dispatch = () => {
+    const merged = mergeGoldenBellTeacherSync(
+      { ...baseRoom(), currentQuestion: { id: 'q0' }, questionNo: 0 },
+      {
+        ...baseRoom(),
+        questionStartedAt: undefined,
+        questionAwaitingStart: true,
+      },
+      NOW,
+    );
+    if (!merged.ok) throw new Error(merged.message);
+    return merged.room;
+  };
+
+  it('phát câu chưa đặt giờ và chưa nhận đáp án', () => {
+    const room = dispatch();
+    expect(room.questionStartedAt).toBeUndefined();
+    expect(room.questionAwaitingStart).toBe(true);
+    expect(answer(room, 'a', 'right')).toEqual({
+      ok: false,
+      message: 'Question not started',
+    });
+  });
+
+  it('bắt đầu thì đặt giờ server; snapshot cũ không dừng hay đặt lại giờ', () => {
+    const waiting = dispatch();
+    const started = mergeGoldenBellTeacherSync(
+      waiting,
+      { ...waiting, questionAwaitingStart: false },
+      NOW + 60_000,
+    );
+    if (!started.ok) throw new Error(started.message);
+    const startedAt = new Date(NOW + 60_000).toISOString();
+    expect(started.room.questionStartedAt).toBe(startedAt);
+    expect(answer(started.room, 'a', 'right', NOW + 61_000).ok).toBe(true);
+
+    const stale = mergeGoldenBellTeacherSync(
+      started.room,
+      waiting,
+      NOW + 65_000,
+    );
+    if (!stale.ok) throw new Error(stale.message);
+    expect(stale.room.questionStartedAt).toBe(startedAt);
+    expect(stale.room.questionAwaitingStart).toBe(false);
+  });
+});
