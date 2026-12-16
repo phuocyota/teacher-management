@@ -85,6 +85,11 @@ export interface ParsedQuestionBlock {
   questionType: QuestionType;
   layoutKey?: MultipleChoiceLayoutKey | null;
   answerKey?: AnswerKeyOption;
+  // Các đáp án đúng của câu chọn nhiều.
+  correctLabels?: AnswerKeyOption[];
+  // Đáp án của câu nối, sắp xếp, điền (không có lựa chọn A-D).
+  keyAnswers?: ImportedContentPart[];
+  answerKeyText?: string;
 }
 
 export interface ParsedSection {

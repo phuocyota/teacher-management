@@ -1889,7 +1889,11 @@ export class AttemptService {
     question: QuestionEntity,
     answerOptions: AnswerEntity[],
   ): Promise<AttemptAnswerOptionDto[]> {
-    if (this.shouldHideAnswerOptions(question.type)) {
+    // Đáp án của câu điền là lời giải, không gửi cho học sinh khi đang làm bài.
+    if (
+      this.shouldHideAnswerOptions(question.type) ||
+      question.type === QuestionType.TEXT_INPUT
+    ) {
       return [];
     }
 

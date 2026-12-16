@@ -206,6 +206,8 @@ Các module đã được import vào runtime:
   - Route: `question-bank`
   - CRUD đề/ngân hàng đề
   - Có route import PDF: `POST question-bank/:id/import-pdf`
+  - Có route import ZIP (PDF + audio): `POST question-bank/:id/import-zip`, hỗ trợ đủ các dạng câu hỏi; file mẫu và quy ước nằm ở `templates/question-bank-import/`
+  - Import ZIP lưu `ORDERING` với `question.meta.items` (`key`, `text`) và thứ tự đúng trong `answer.meta` (`position`, `label` là `key` của mục)
   - Khi import PDF, câu hỏi dạng `MATCHING` và `ORDERING` không tách thành nhiều `question` độc lập; hệ thống lưu một `question` gốc, sau đó dùng `meta` để mô tả cấu trúc hiển thị và ánh xạ đáp án.
 
 - `question/`

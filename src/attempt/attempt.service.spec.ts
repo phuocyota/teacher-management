@@ -94,6 +94,15 @@ describe('AttemptService', () => {
     );
   });
 
+  it('does not send the answer of text input questions to students', async () => {
+    const result = await (createService() as any).mapAttemptAnswerOptions(
+      { id: 'question-1', type: QuestionType.TEXT_INPUT },
+      [{ id: 'answer-1', content: 'went' }],
+    );
+
+    expect(result).toEqual([]);
+  });
+
   it('maps nextContent from loaded chain when root entity nextContent is missing', () => {
     const service = createService();
 

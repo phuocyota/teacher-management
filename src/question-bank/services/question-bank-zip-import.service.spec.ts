@@ -95,6 +95,58 @@ describe('QuestionBankZipImportService', () => {
   });
 });
 
+describe('QuestionBankZipImportService persistence', () => {
+  it('saves every correct label and the key of matching questions', async () => {
+    const deps = dependencies();
+    const saved: any[] = [];
+    const repo = {
+      create: (value: any) => ({ ...value }),
+      save: (value: any) => {
+        value.id ??= `id-${saved.length}`;
+        saved.push(value);
+        return Promise.resolve(value);
+      },
+      find: () => Promise.resolve([]),
+      findOne: () => Promise.resolve({ id: 'bank', totalMarks: 10 }),
+      delete: () => Promise.resolve({}),
+    };
+    deps.queryRunner.manager = { getRepository: () => repo };
+    const document = validDocument();
+    document.questions[0].correctLabels = ['A', 'C'];
+    document.questions.push({
+      number: 2,
+      pageNumber: 1,
+      stemParts: [{ content: 'Match', contentType: ContentTypes.TEXT }],
+      answers: [],
+      kind: 'matching',
+      questionType: QuestionType.MATCHING,
+      keyAnswers: [
+        {
+          content: 'dog - chó',
+          contentType: ContentTypes.TEXT,
+          meta: { leftKey: '1', rightKey: 'b' },
+        },
+      ],
+      answerKeyText: '1-b',
+    });
+    deps.structuredParser.parsePages.mockResolvedValue({
+      document,
+      sections: [],
+    });
+
+    const result = await createService(deps).importExamFromZip(
+      'bank',
+      Buffer.from('zip'),
+    );
+
+    expect(
+      saved.filter((item) => item.isCorrect).map((item) => item.content),
+    ).toEqual(['A', 'C', 'dog - chó']);
+    expect(result.totalAnswers).toBe(5);
+    expect(result.answerKey).toEqual({ '1': 'A', '2': '1-b' });
+  });
+});
+
 function validDocument() {
   return {
     questions: [

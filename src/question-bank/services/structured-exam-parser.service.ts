@@ -1,5 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ContentTypes } from 'src/common/enum/content-type.enum';
+import { QuestionType } from 'src/question/enum/question-type.enum';
 import {
+  AnswerKeyOption,
+  ParsedQuestionBlock,
   ParsedSection,
   PageContent,
 } from '../types/question-bank-import.types';
@@ -14,6 +18,13 @@ import {
   normalizeImportSignature,
   normalizeImportText,
 } from '../utils/question-import-text.utils';
+import {
+  appendSpecialQuestionLine,
+  finalizeSpecialQuestion,
+  getSpecialQuestionKind,
+  SpecialQuestionDraft,
+  startSpecialQuestion,
+} from '../utils/special-question-parser.utils';
 
 interface PartState {
   orderNo: number;
@@ -43,10 +54,21 @@ export class StructuredExamParserService {
     const sections: ParsedSection[] = [];
     let currentPart: PartState | null = null;
     let currentGroup: GroupState | null = null;
-    const inlineAnswerKey: Record<number, 'A' | 'B' | 'C' | 'D'> = {};
+    const inlineAnswerKey: Record<number, AnswerKeyOption> = {};
+    const correctLabelsByNumber = new Map<number, AnswerKeyOption[]>();
+    const specialQuestions: ParsedQuestionBlock[] = [];
+    let currentSpecial: SpecialQuestionDraft | null = null;
     let currentQuestionNumber: number | null = null;
 
+    const finalizeSpecial = () => {
+      if (currentSpecial) {
+        specialQuestions.push(finalizeSpecialQuestion(currentSpecial));
+        currentSpecial = null;
+      }
+    };
+
     const finalizeGroup = () => {
+      finalizeSpecial();
       if (!currentGroup) {
         return;
       }
@@ -86,7 +108,17 @@ export class StructuredExamParserService {
         const isTextOnly = line.fragments.every(
           (fragment) => fragment.kind === 'text',
         );
-        if (!isTextOnly) {
+        if (!isTextOnly && currentSpecial) {
+          // Ảnh trong câu nối, sắp xếp, điền được gắn vào đề bài.
+          for (const fragment of line.fragments) {
+            if (fragment.kind === 'image') {
+              currentSpecial.stemParts.push({
+                content: fragment.content as string,
+                contentType: ContentTypes.IMAGE,
+              });
+            }
+          }
+        } else if (!isTextOnly) {
           filteredPages[pageIndex].lines.push(line);
           continue;
         }
@@ -134,6 +166,25 @@ export class StructuredExamParserService {
           continue;
         }
 
+        const specialKind = getSpecialQuestionKind(currentGroup?.format);
+        if (specialKind && currentGroup) {
+          const started = startSpecialQuestion(
+            specialKind,
+            text,
+            page.pageNumber,
+          );
+          if (started) {
+            finalizeSpecial();
+            currentSpecial = started;
+            currentGroup.captureSharedContent = false;
+            continue;
+          }
+          if (currentSpecial) {
+            appendSpecialQuestionLine(currentSpecial, text, page.pageNumber);
+            continue;
+          }
+        }
+
         const formatMatch = signature.match(/^dang\s*:?\s*(.+)$/u);
         if (formatMatch && currentGroup) {
           currentGroup.format = normalizeImportText(
@@ -162,15 +213,22 @@ export class StructuredExamParserService {
           continue;
         }
 
-        const answerKeyMatch = signature.match(/^dap\s*an\s*:?\s*([a-d])\s*$/u);
+        const answerKeyMatch = signature.match(
+          /^dap\s*an\s*:?\s*([a-d](?:\s*[,;]\s*[a-d])*)\s*$/u,
+        );
         if (answerKeyMatch) {
           if (!currentQuestionNumber) {
             throw new BadRequestException(
               `ĐÁP ÁN xuất hiện trước CÂU ở trang ${page.pageNumber}`,
             );
           }
-          inlineAnswerKey[currentQuestionNumber] =
-            answerKeyMatch[1].toUpperCase() as 'A' | 'B' | 'C' | 'D';
+          const labels = [
+            ...new Set(answerKeyMatch[1].toUpperCase().match(/[A-D]/g)),
+          ] as AnswerKeyOption[];
+          inlineAnswerKey[currentQuestionNumber] = labels[0];
+          if (labels.length > 1 || currentGroup?.format === 'MULTIPLE_CHOICE') {
+            correctLabelsByNumber.set(currentQuestionNumber, labels);
+          }
           continue;
         }
 
@@ -188,7 +246,7 @@ export class StructuredExamParserService {
           continue;
         }
 
-        const questionStart = extractQuestionStart(text);
+        const questionStart = specialKind ? null : extractQuestionStart(text);
         if (questionStart) {
           if (!currentGroup) {
             throw new BadRequestException(
@@ -201,7 +259,10 @@ export class StructuredExamParserService {
           continue;
         }
 
-        if (currentGroup?.captureSharedContent) {
+        if (
+          currentGroup &&
+          (currentGroup.captureSharedContent || specialKind)
+        ) {
           currentGroup.sharedLines.push(text);
           continue;
         }
@@ -223,6 +284,18 @@ export class StructuredExamParserService {
 
     const document = await this.questionParser.parsePages(filteredPages);
     document.answerKey = { ...document.answerKey, ...inlineAnswerKey };
+    for (const question of document.questions) {
+      const correctLabels = correctLabelsByNumber.get(question.number);
+      if (correctLabels) {
+        question.correctLabels = correctLabels;
+        question.answerKeyText = correctLabels.join(', ');
+        question.kind = 'multiple_choice';
+        question.questionType = QuestionType.MULTIPLE_CHOICE;
+      }
+    }
+    document.questions = [...document.questions, ...specialQuestions].sort(
+      (left, right) => left.number - right.number,
+    );
     const seenQuestionNumbers = new Set<number>();
 
     for (const question of document.questions) {

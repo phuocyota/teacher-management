@@ -15,7 +15,6 @@ import { UploadService } from 'src/upload/upload.service';
 import { ImportZipExamResultDto } from '../dto/import-exam.dto';
 import { QuestionBankEntity } from '../question-bank.entity';
 import {
-  AnswerKeyOption,
   CreatedQuestionSummary,
   ImportedContentPart,
   ParsedDocumentResult,
@@ -115,6 +114,10 @@ export class QuestionBankZipImportService {
     }
 
     for (const question of document.questions) {
+      // Câu nối, sắp xếp, điền đã được kiểm tra khi parse.
+      if (question.keyAnswers) {
+        continue;
+      }
       const labels = question.answers.map((answer) => answer.label);
       const labelSet = new Set<string>(labels);
       if (
@@ -348,12 +351,27 @@ export class QuestionBankZipImportService {
           answer.parts,
           rootQuestion.id,
           answer.label,
-          answer.label === correctLabel,
+          parsed.correctLabels?.includes(answer.label) ??
+            answer.label === correctLabel,
           answerIndex + 1,
           questionBankId,
           newFilePaths,
         );
         totalAnswers += savedAnswers.length;
+      }
+
+      for (const [index, part] of (parsed.keyAnswers ?? []).entries()) {
+        await answerRepo.save(
+          answerRepo.create({
+            questionId: rootQuestion.id,
+            contentType: part.contentType,
+            content: part.content,
+            meta: part.meta,
+            isCorrect: true,
+            orderNo: index + 1,
+          }),
+        );
+        totalAnswers++;
       }
 
       await linkRepo.save(
@@ -372,7 +390,7 @@ export class QuestionBankZipImportService {
         content: rootQuestion.content,
         type: rootQuestion.type,
         contentType: rootQuestion.contentType,
-        answerCount: parsed.answers.length,
+        answerCount: parsed.keyAnswers?.length ?? parsed.answers.length,
       });
     }
 
@@ -383,7 +401,7 @@ export class QuestionBankZipImportService {
       totalQuestions: document.questions.length,
       totalAnswers,
       questions,
-      answerKey: this.serializeAnswerKey(document.answerKey),
+      answerKey: this.serializeAnswerKey(document),
       sections: persistedSections,
       audioFiles,
     };
@@ -521,13 +539,14 @@ export class QuestionBankZipImportService {
   }
 
   private serializeAnswerKey(
-    answerKey: Record<number, AnswerKeyOption>,
-  ): Record<string, AnswerKeyOption> {
-    return Object.fromEntries(
-      Object.entries(answerKey).map(([number, answer]) => [
-        String(number),
-        answer,
-      ]),
-    );
+    document: ParsedDocumentResult,
+  ): Record<string, string> {
+    const answerKey: Record<string, string> = { ...document.answerKey };
+    for (const question of document.questions) {
+      if (question.answerKeyText) {
+        answerKey[question.number] = question.answerKeyText;
+      }
+    }
+    return answerKey;
   }
 }
