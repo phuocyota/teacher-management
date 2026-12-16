@@ -4,12 +4,15 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { StudentGroupEntity } from './student-group.entity';
 import {
   CreateStudentGroupDto,
   UpdateStudentGroupDto,
 } from './dto/create-student-group.dto';
+import { StudentGroupWithSubjectsDto } from './dto/student-group-subject.dto';
+import { StudentGroupSubjectEntity } from 'src/subject/student-group-subject.entity';
+import { SubjectEntity } from 'src/subject/subject.entity';
 import { SchoolService } from 'src/school/school.service';
 import {
   ERROR_MESSAGES,
@@ -152,5 +155,78 @@ export class StudentGroupService {
   async remove(id: string): Promise<void> {
     const record = await this.findOne(id);
     await this.studentGroupRepo.remove(record);
+  }
+
+  // Các lớp của trường kèm môn đã gắn
+  async findWithSubjects(
+    schoolId: string,
+  ): Promise<StudentGroupWithSubjectsDto[]> {
+    await this.schoolService.findOne(schoolId);
+    const groups = await this.studentGroupRepo.find({
+      where: { schoolId },
+      relations: { studentGroupSubjects: { subject: true } },
+      order: { name: 'ASC', code: 'ASC' },
+    });
+    return groups.map((group) => this.toGroupWithSubjects(group));
+  }
+
+  // Thay toàn bộ môn của lớp; mảng rỗng nghĩa là lớp không giới hạn môn
+  async updateSubjects(
+    id: string,
+    subjectIds: string[],
+  ): Promise<StudentGroupWithSubjectsDto> {
+    await this.findOne(id);
+    const uniqueIds = [...new Set(subjectIds)];
+
+    await this.studentGroupRepo.manager.transaction(async (manager) => {
+      const found = await manager.countBy(SubjectEntity, {
+        id: In(uniqueIds),
+      });
+      if (found !== uniqueIds.length) {
+        throw new NotFoundException(
+          ERROR_MESSAGES.NOT_FOUND(ENTITY_NAMES.SUBJECT),
+        );
+      }
+
+      await manager.delete(StudentGroupSubjectEntity, {
+        studentGroupId: id,
+        ...(uniqueIds.length > 0 ? { subjectId: Not(In(uniqueIds)) } : {}),
+      });
+      if (uniqueIds.length > 0) {
+        // Giữ nguyên các môn đã gắn, chỉ thêm môn mới
+        await manager
+          .createQueryBuilder()
+          .insert()
+          .into(StudentGroupSubjectEntity)
+          .values(
+            uniqueIds.map((subjectId) => ({ studentGroupId: id, subjectId })),
+          )
+          .orIgnore()
+          .execute();
+      }
+    });
+
+    const group = await this.studentGroupRepo.findOneOrFail({
+      where: { id },
+      relations: { studentGroupSubjects: { subject: true } },
+    });
+    return this.toGroupWithSubjects(group);
+  }
+
+  private toGroupWithSubjects(
+    group: StudentGroupEntity,
+  ): StudentGroupWithSubjectsDto {
+    return {
+      id: group.id,
+      code: group.code,
+      name: group.name,
+      subjects: group.studentGroupSubjects
+        .map(({ subject }) => ({
+          id: subject.id,
+          code: subject.code,
+          name: subject.name,
+        }))
+        .sort((first, second) => first.name.localeCompare(second.name, 'vi')),
+    };
   }
 }

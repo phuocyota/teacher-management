@@ -4,10 +4,13 @@ import {
   Post,
   Body,
   Patch,
+  Put,
   Param,
   Delete,
   Query,
   ParseUUIDPipe,
+  UseGuards,
+  ValidationPipe,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -26,7 +29,14 @@ import {
   StudentGroupResponseDto,
   StudentGroupListResponseDto,
 } from './dto/student-group.dto';
+import {
+  StudentGroupWithSubjectsDto,
+  UpdateStudentGroupSubjectsDto,
+} from './dto/student-group-subject.dto';
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
+import { RolesGuard } from 'src/common/guard/roles.guard';
+import { Roles } from 'src/common/decorator/roles.decorator';
+import { UserType } from 'src/common/enum/user-type.enum';
 
 @ApiTags('Student Group')
 @ApiBearerAuth('access-token')
@@ -65,6 +75,32 @@ export class StudentGroupController {
     @Query('search') search?: string,
   ): Promise<PaginationResponseDto<StudentGroupResponseDto>> {
     return this.studentGroupService.findAll(page, size, schoolId, search);
+  }
+
+  // Phải đặt trước @Get(':id') để không bị hiểu là một ID
+  @Get('subjects')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
+  @ApiOperation({ summary: 'Lấy các lớp của trường kèm môn học đã gắn' })
+  @ApiQuery({ name: 'schoolId', required: true, type: String })
+  @ApiOkResponse({ type: [StudentGroupWithSubjectsDto] })
+  findWithSubjects(
+    @Query('schoolId', ParseUUIDPipe) schoolId: string,
+  ): Promise<StudentGroupWithSubjectsDto[]> {
+    return this.studentGroupService.findWithSubjects(schoolId);
+  }
+
+  @Put(':id/subjects')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
+  @ApiOperation({ summary: 'Đặt lại danh sách môn học của lớp' })
+  @ApiOkResponse({ type: StudentGroupWithSubjectsDto })
+  updateSubjects(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ValidationPipe({ transform: true, whitelist: true }))
+    dto: UpdateStudentGroupSubjectsDto,
+  ): Promise<StudentGroupWithSubjectsDto> {
+    return this.studentGroupService.updateSubjects(id, dto.subjectIds);
   }
 
   @Get(':id')
