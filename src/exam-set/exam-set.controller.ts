@@ -8,6 +8,8 @@ import {
   Delete,
   Query,
   ParseUUIDPipe,
+  Res,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -16,7 +18,9 @@ import {
   ApiOkResponse,
   ApiCreatedResponse,
   ApiOperation,
+  ApiProduces,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { ExamSetService } from './exam-set.service';
 import { CreateExamSetDto, UpdateExamSetDto } from './dto/create-exam-set.dto';
 import {
@@ -29,6 +33,9 @@ import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
 import { ExamSetStatus } from './enum/exam-set-status.enum';
 import { Public } from 'src/common/decorator/public.decorator';
 import { User } from 'src/common/decorator/user.decorator';
+import { RolesGuard } from 'src/common/guard/roles.guard';
+import { Roles } from 'src/common/decorator/roles.decorator';
+import { UserType } from 'src/common/enum/user-type.enum';
 import type { JwtPayload } from 'src/common/interface/jwt-payload.interface';
 
 @ApiTags('Exam Set')
@@ -115,6 +122,36 @@ export class ExamSetController {
   @ApiOkResponse({ type: ExamSetOptionsResponseDto })
   getOptions(@User() user: JwtPayload): Promise<ExamSetOptionsResponseDto> {
     return this.examSetService.getOptions(user);
+  }
+
+  // Phải đặt trước @Get(':id') để không bị hiểu là một ID
+  @Get('export-excel')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
+  @ApiOperation({ summary: 'Xuất file Excel danh sách bộ đề thi' })
+  @ApiQuery({
+    name: 'schoolYearId',
+    required: false,
+    type: String,
+    description: 'ID niên khóa; "none" để lấy bộ đề chưa gán niên khóa',
+  })
+  @ApiProduces(
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  )
+  async exportExcel(
+    @Res() res: Response,
+    @Query('schoolYearId') schoolYearId?: string,
+  ): Promise<void> {
+    const file = await this.examSetService.exportExcel(schoolYearId);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${file.fileName}"`,
+    );
+    res.send(file.buffer);
   }
 
   @Get(':id')

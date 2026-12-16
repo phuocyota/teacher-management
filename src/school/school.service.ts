@@ -16,6 +16,7 @@ import {
 } from 'src/common/constant/error-messages.constant';
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
 import { SchoolResponseDto } from './dto/school.dto';
+import { SchoolStudentDto } from './dto/school-student.dto';
 import { autoMapListToDto } from 'src/common/utils/auto-map.util';
 import { ZoneService } from 'src/zone/zone.service';
 import { StudentGroupEntity } from 'src/student-group/student-group.entity';
@@ -186,6 +187,46 @@ export class SchoolService {
     return autoMapListToDto(StudentGroupResponseDto, studentGroups);
   }
 
+  async findStudentsBySchool(
+    schoolId: string,
+    page: number,
+    size: number,
+    search?: string,
+    studentGroupId?: string,
+  ): Promise<PaginationResponseDto<SchoolStudentDto>> {
+    await this.findOne(schoolId);
+
+    const qb = this.createSchoolStudentsQuery(schoolId);
+
+    if (studentGroupId) {
+      qb.andWhere('student.student_group_id = :studentGroupId', {
+        studentGroupId,
+      });
+    }
+
+    if (search) {
+      qb.andWhere(
+        '(user.full_name ILIKE :search OR user.user_name ILIKE :search OR student.code ILIKE :search)',
+        { search: `%${search}%` },
+      );
+    }
+
+    const total = await qb.getCount();
+    const data = await qb
+      .select('student.id', 'id')
+      .addSelect('student.code', 'code')
+      .addSelect('user.full_name', 'fullName')
+      .addSelect('user.user_name', 'userName')
+      .addSelect('student.student_group_id', 'studentGroupId')
+      .addSelect('studentGroup.name', 'className')
+      .addOrderBy('student.id', 'ASC')
+      .offset((page - 1) * size)
+      .limit(size)
+      .getRawMany<SchoolStudentDto>();
+
+    return { data, page, size, total };
+  }
+
   async exportStudentAccountsExcel(
     schoolId: string,
   ): Promise<{ fileName: string; buffer: Buffer }> {
@@ -262,14 +303,20 @@ export class SchoolService {
   private async getStudentAccountExportRows(
     schoolId: string,
   ): Promise<StudentAccountExportRow[]> {
-    return this.studentRepo
-      .createQueryBuilder('student')
-      .innerJoin(UserEntity, 'user', 'user.id = student.id')
-      .leftJoin('student.studentGroup', 'studentGroup')
+    return this.createSchoolStudentsQuery(schoolId)
       .select('studentGroup.name', 'studentGroupName')
       .addSelect('studentGroup.code', 'studentGroupCode')
       .addSelect('user.full_name', 'fullName')
       .addSelect('user.user_name', 'userName')
+      .getRawMany<StudentAccountExportRow>();
+  }
+
+  // Học sinh thuộc trường, dùng chung cho danh sách và file Excel
+  private createSchoolStudentsQuery(schoolId: string) {
+    return this.studentRepo
+      .createQueryBuilder('student')
+      .innerJoin(UserEntity, 'user', 'user.id = student.id')
+      .leftJoin('student.studentGroup', 'studentGroup')
       .where(
         '(student.school_id = :schoolId OR studentGroup.schoolId = :schoolId)',
         { schoolId },
@@ -277,8 +324,7 @@ export class SchoolService {
       .andWhere('user.user_type = :userType', { userType: UserType.STUDENT })
       .orderBy('studentGroup.code', 'ASC')
       .addOrderBy('studentGroup.name', 'ASC')
-      .addOrderBy('COALESCE(user.full_name, user.user_name)', 'ASC')
-      .getRawMany<StudentAccountExportRow>();
+      .addOrderBy('COALESCE(user.full_name, user.user_name)', 'ASC');
   }
 
   async update(id: string, dto: UpdateSchoolDto): Promise<SchoolEntity> {
@@ -349,9 +395,7 @@ export class SchoolService {
     const pad = (value: number) => String(value).padStart(2, '0');
     return `${pad(date.getDate())}/${pad(
       date.getMonth() + 1,
-    )}/${date.getFullYear()} ${pad(date.getHours())}:${pad(
-      date.getMinutes(),
-    )}`;
+    )}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
 
   private toSafeFileName(value: string): string {

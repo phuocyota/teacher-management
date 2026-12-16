@@ -9,6 +9,7 @@ import {
   Query,
   ParseUUIDPipe,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -23,6 +24,10 @@ import type { Response } from 'express';
 import { SchoolService } from './school.service';
 import { CreateSchoolDto, UpdateSchoolDto } from './dto/create-school.dto';
 import { SchoolResponseDto, SchoolListResponseDto } from './dto/school.dto';
+import { SchoolStudentListResponseDto } from './dto/school-student.dto';
+import { RolesGuard } from 'src/common/guard/roles.guard';
+import { Roles } from 'src/common/decorator/roles.decorator';
+import { UserType } from 'src/common/enum/user-type.enum';
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
 import { StudentGroupResponseDto } from 'src/student-group/dto/student-group.dto';
 import { User } from 'src/common/decorator/user.decorator';
@@ -82,6 +87,37 @@ export class SchoolController {
     @User() user: JwtPayload,
   ): Promise<StudentGroupResponseDto[]> {
     return this.schoolService.findStudentGroupsBySchool(id, user.userId);
+  }
+
+  @Get(':id/students')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
+  @ApiOperation({ summary: 'Lấy danh sách học sinh của trường' })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'size', required: false, type: Number })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    type: String,
+    description: 'Tìm theo tên, tài khoản hoặc mã học sinh',
+  })
+  @ApiQuery({ name: 'studentGroupId', required: false, type: String })
+  @ApiOkResponse({ type: SchoolStudentListResponseDto })
+  findStudentsBySchool(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('page') page?: string,
+    @Query('size') size?: string,
+    @Query('search') search?: string,
+    @Query('studentGroupId', new ParseUUIDPipe({ optional: true }))
+    studentGroupId?: string,
+  ): Promise<SchoolStudentListResponseDto> {
+    return this.schoolService.findStudentsBySchool(
+      id,
+      Math.max(1, Number(page) || 1),
+      Math.min(100, Math.max(1, Number(size) || 20)),
+      search?.trim(),
+      studentGroupId,
+    );
   }
 
   @Get(':id/export-student-accounts')

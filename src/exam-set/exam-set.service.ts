@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { isUUID } from 'class-validator';
+import { Workbook } from 'exceljs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ExamSetEntity } from './exam-set.entity';
@@ -26,6 +32,17 @@ import { JwtPayload } from 'src/common/interface/jwt-payload.interface';
 import { ExamSetClassEntity } from 'src/exam-set-class/exam-set-class.entity';
 import { ClassEntity } from 'src/class/class.entity';
 import { QuestionBankSectionEntity } from 'src/question-bank-section/question-bank-section.entity';
+
+interface ExamSetExportRow {
+  name: string;
+  grades: string | null;
+  subjects: string | null;
+  classes: string | null;
+  schoolYear: string | null;
+  status: ExamSetStatus;
+  bankCount: number;
+  questionCount: number;
+}
 
 @Injectable()
 export class ExamSetService {
@@ -192,6 +209,90 @@ export class ExamSetService {
     return {
       classes: classOptions,
       examSets: examSetOptions,
+    };
+  }
+
+  async exportExcel(
+    schoolYearId?: string,
+  ): Promise<{ fileName: string; buffer: Buffer }> {
+    const withoutYear = schoolYearId === 'none';
+    if (schoolYearId && !withoutYear && !isUUID(schoolYearId)) {
+      throw new BadRequestException('schoolYearId không hợp lệ');
+    }
+    const schoolYear =
+      schoolYearId && !withoutYear
+        ? await this.schoolYearService.findOne(schoolYearId)
+        : null;
+
+    const rows = await this.examSetRepo.query<ExamSetExportRow[]>(
+      `
+        SELECT es.name, es.status, sy.name AS "schoolYear",
+          links.grades, links.subjects, links.classes,
+          COALESCE(banks.bank_count, 0)::int AS "bankCount",
+          COALESCE(banks.question_count, 0)::int AS "questionCount"
+        FROM exam_set es
+        LEFT JOIN school_year sy ON sy.id = es.school_year_id
+        LEFT JOIN LATERAL (
+          SELECT string_agg(DISTINCT g.name, ', ') AS grades,
+            string_agg(DISTINCT s.name, ', ') AS subjects,
+            string_agg(DISTINCT c.name, ', ') AS classes
+          FROM class c
+          LEFT JOIN grade g ON g.id = c.grade_id
+          LEFT JOIN subject s ON s.id = c.subject_id
+          WHERE c.id = es.class_id OR EXISTS (
+            SELECT 1 FROM exam_set_class esc
+            WHERE esc.class_id = c.id AND esc.exam_set_id = es.id
+          )
+        ) links ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT COUNT(*) AS bank_count,
+            SUM(COALESCE(qb.total_questions, (
+              SELECT COUNT(*) FROM question_bank_question qbq
+              WHERE qbq.question_bank_id = qb.id
+            ))) AS question_count
+          FROM exam_set_question_bank link
+          JOIN question_bank qb ON qb.id = link.question_bank_id
+          WHERE link.exam_set_id = es.id
+        ) banks ON TRUE
+        WHERE ($1::uuid IS NULL OR es.school_year_id = $1::uuid)
+          AND (NOT $2::boolean OR es.school_year_id IS NULL)
+        ORDER BY links.grades, links.subjects, es.name
+      `,
+      [schoolYear?.id ?? null, withoutYear],
+    );
+
+    const workbook = new Workbook();
+    const worksheet = workbook.addWorksheet('Đề thi');
+    worksheet.columns = [
+      { header: 'STT', key: 'index', width: 8 },
+      { header: 'Tên bộ đề', key: 'name', width: 48 },
+      { header: 'Khối', key: 'grades', width: 18 },
+      { header: 'Môn', key: 'subjects', width: 24 },
+      { header: 'Lớp học', key: 'classes', width: 32 },
+      { header: 'Niên khóa', key: 'schoolYear', width: 24 },
+      { header: 'Số đề', key: 'bankCount', width: 10 },
+      { header: 'Số câu', key: 'questionCount', width: 10 },
+      { header: 'Trạng thái', key: 'status', width: 16 },
+    ];
+    worksheet.getRow(1).font = { bold: true };
+    worksheet.views = [{ state: 'frozen', ySplit: 1 }];
+    rows.forEach((row, index) =>
+      worksheet.addRow({
+        ...row,
+        index: index + 1,
+        schoolYear: row.schoolYear ?? 'Chưa gán',
+        status: row.status === ExamSetStatus.PUBLISHED ? 'Đã xuất bản' : 'Nháp',
+      }),
+    );
+
+    const suffix = schoolYear
+      ? `-${schoolYear.code.replace(/[^\w-]+/g, '-')}`
+      : withoutYear
+        ? '-chua-gan-nien-khoa'
+        : '';
+    return {
+      fileName: `danh-sach-de-thi${suffix}.xlsx`,
+      buffer: Buffer.from(await workbook.xlsx.writeBuffer()),
     };
   }
 
