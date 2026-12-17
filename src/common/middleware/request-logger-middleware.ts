@@ -49,7 +49,11 @@ export class RequestLoggerMiddleware implements NestMiddleware {
       method: req.method,
       url: req.originalUrl,
       ip: req.ip,
-      body: req.body ? JSON.stringify(req.body) : null,
+      body: req.body
+        ? JSON.stringify(req.body, (key, value: unknown) =>
+            /password/i.test(key) ? '***' : value,
+          )
+        : null,
       ...(req.method === 'GET'
         ? { token: req.headers.authorization ?? null }
         : {}),

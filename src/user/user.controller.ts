@@ -10,12 +10,15 @@ import {
   Query,
   ParseUUIDPipe,
   UseGuards,
+  ValidationPipe,
+  ForbiddenException,
 } from '@nestjs/common';
 import { UserService } from './user.service';
 import {
   AddNfcIdDto,
   ChangePasswordDto,
   MeResponseDto,
+  ResetPasswordDto,
   UserQueryDto,
 } from './dto/user.dto';
 import { CreateUserDto } from './dto/create.dto.js';
@@ -30,7 +33,20 @@ import { User } from 'src/common/decorator/user.decorator';
 import type { JwtPayload } from 'src/common/interface/jwt-payload.interface';
 import { RolesGuard } from 'src/common/guard/roles.guard';
 import { Roles } from 'src/common/decorator/roles.decorator';
-import { UserType } from 'src/common/enum/user-type.enum';
+import { isAdminUserType, UserType } from 'src/common/enum/user-type.enum';
+
+// Các trường người dùng được tự sửa trên hồ sơ của mình
+const SELF_EDITABLE_FIELDS = [
+  'fullName',
+  'email',
+  'phoneNumber',
+  'avatar',
+  'birthday',
+  'gender',
+  'citizenId',
+  'address',
+  'note',
+] as const;
 
 @ApiTags('User')
 @ApiBearerAuth('access-token')
@@ -76,8 +92,12 @@ export class UserController {
   }
 
   @Put(':id')
-  @ApiOperation({ summary: 'Cập nhật thông tin người dùng' })
+  @ApiOperation({
+    summary:
+      'Cập nhật thông tin người dùng (không phải admin chỉ sửa được hồ sơ của mình)',
+  })
   @ApiResponse({ status: 200, description: 'Cập nhật thành công' })
+  @ApiResponse({ status: 403, description: 'Không có quyền' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy' })
   @ApiResponse({ status: 409, description: 'Email đã tồn tại' })
   update(
@@ -85,9 +105,22 @@ export class UserController {
     @Body() dto: UpdateUserDto,
     @User() user: JwtPayload,
   ) {
-    return this.userService.updateUser(id, dto, user);
+    if (isAdminUserType(user.userType)) {
+      return this.userService.updateUser(id, dto, user);
+    }
+    if (id !== user.userId) {
+      throw new ForbiddenException('Bạn không có quyền');
+    }
+    const profile = Object.fromEntries(
+      SELF_EDITABLE_FIELDS.filter((field) => dto[field] !== undefined).map(
+        (field) => [field, dto[field]],
+      ),
+    ) as UpdateUserDto;
+    return this.userService.updateUser(id, profile, user);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
   @Patch(':id/nfc-id')
   @ApiOperation({ summary: 'Gan NFC ID cho nguoi dung' })
   @ApiResponse({ status: 200, description: 'Gan NFC ID thanh cong' })
@@ -115,6 +148,23 @@ export class UserController {
     return this.userService.changePassword(id, dto, user);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
+  @Patch(':id/reset-password')
+  @ApiOperation({ summary: 'Admin đặt lại mật khẩu cho người dùng' })
+  @ApiResponse({ status: 200, description: 'Đặt lại mật khẩu thành công' })
+  @ApiResponse({ status: 403, description: 'Không có quyền' })
+  @ApiResponse({ status: 404, description: 'Không tìm thấy' })
+  resetPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ValidationPipe({ whitelist: true })) dto: ResetPasswordDto,
+    @User() user: JwtPayload,
+  ) {
+    return this.userService.resetPassword(id, dto.newPassword, user);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
   @Patch(':id/toggle-disabled')
   @ApiOperation({ summary: 'Vô hiệu hóa/kích hoạt tài khoản' })
   @ApiResponse({ status: 200, description: 'Thao tác thành công' })
@@ -126,6 +176,8 @@ export class UserController {
     return this.userService.toggleDisabled(id, user);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
   @Delete(':id')
   @ApiOperation({ summary: 'Xóa người dùng' })
   @ApiResponse({ status: 200, description: 'Xóa thành công' })

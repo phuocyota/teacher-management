@@ -107,11 +107,13 @@ export class UserService extends BaseService<UserEntity> {
   public async findByUsernameOrEmail(
     identifier: string,
   ): Promise<UserEntity | null> {
-    const user = await this.repo.findOne({
-      where: [{ userName: identifier }, { email: identifier }],
-    });
-
-    return user ?? null;
+    return this.repo
+      .createQueryBuilder('user')
+      .addSelect('user.hashPassword')
+      .where('user.userName = :identifier OR user.email = :identifier', {
+        identifier,
+      })
+      .getOne();
   }
 
   public async findByNfcId(nfcId: string): Promise<UserEntity | null> {
@@ -299,7 +301,9 @@ export class UserService extends BaseService<UserEntity> {
         );
       }
 
-      return savedUser;
+      const safeUser: Partial<UserEntity> = { ...savedUser };
+      delete safeUser.hashPassword;
+      return safeUser;
     });
   }
 
@@ -408,7 +412,11 @@ export class UserService extends BaseService<UserEntity> {
     await queryRunner.startTransaction();
     try {
       const userRepo = queryRunner.manager.getRepository(UserEntity);
-      const existingUser = await userRepo.findOne({ where: { id } });
+      const existingUser = await userRepo
+        .createQueryBuilder('user')
+        .addSelect('user.hashPassword')
+        .where('user.id = :id', { id })
+        .getOne();
 
       if (!existingUser) {
         throw new NotFoundException(
@@ -440,6 +448,25 @@ export class UserService extends BaseService<UserEntity> {
       throw error;
     } finally {
       await queryRunner.release();
+    }
+  }
+
+  /**
+   * Admin đặt lại mật khẩu, không cần mật khẩu hiện tại
+   */
+  async resetPassword(
+    id: string,
+    newPassword: string,
+    user: JwtPayload,
+  ): Promise<void> {
+    const hashPassword = await bcrypt.hash(newPassword, 10);
+    const { affected } = await this.repo.update(id, {
+      hashPassword,
+      updatedBy: user.userId,
+    });
+
+    if (!affected) {
+      throw new NotFoundException(ERROR_MESSAGES.NOT_FOUND(ENTITY_NAMES.USER));
     }
   }
 

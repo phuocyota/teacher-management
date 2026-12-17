@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  MaxLength,
   MinLength,
 } from 'class-validator';
 import { UserType } from '../../common/enum/user-type.enum.js';
@@ -29,6 +30,17 @@ export class ChangePasswordDto {
   })
   @IsNotEmpty({ message: 'Mật khẩu mới không được để trống' })
   @MinLength(6, { message: 'Mật khẩu mới phải có ít nhất 6 ký tự' })
+  newPassword!: string;
+}
+
+export class ResetPasswordDto {
+  @ApiProperty({
+    example: 'NewPassword@456',
+    description: 'Mật khẩu mới (6 đến 72 ký tự)',
+  })
+  @IsString({ message: 'Mật khẩu mới không hợp lệ' })
+  @MinLength(6, { message: 'Mật khẩu mới phải có ít nhất 6 ký tự' })
+  @MaxLength(72, { message: 'Mật khẩu mới không được quá 72 ký tự' })
   newPassword!: string;
 }
 

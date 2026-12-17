@@ -34,6 +34,19 @@ describe('RequestLoggerMiddleware', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
+  it('che mật khẩu trong body được ghi log', () => {
+    const { req, res, next } = makeRequest('PATCH');
+    req.body = { username: 'a', password: 'p1', newPassword: 'p2' };
+    middleware.use(req, res, next);
+
+    expect(console.log).toHaveBeenCalledWith(
+      '➡️ REQUEST IN',
+      expect.objectContaining({
+        body: '{"username":"a","password":"***","newPassword":"***"}',
+      }),
+    );
+  });
+
   it('ghép UUID với console và chỉ ghi sau khi guard đã gắn user', () => {
     const { req, res, next } = makeRequest('GET', authorization);
     middleware.track(req, res);

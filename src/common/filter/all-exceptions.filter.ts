@@ -124,7 +124,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     const sanitized = { ...body };
-    const sensitiveFields = ['password', 'hashPassword', 'token', 'secret'];
+    const sensitiveFields = [
+      'password',
+      'currentPassword',
+      'newPassword',
+      'hashPassword',
+      'token',
+      'secret',
+    ];
 
     for (const field of sensitiveFields) {
       if (sanitized[field]) {

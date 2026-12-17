@@ -13,7 +13,13 @@ export class UserEntity extends BaseEntity {
   @Column({ name: 'user_name', type: 'text', nullable: false, unique: true })
   userName!: string;
 
-  @Column({ name: 'hash_password', type: 'text', nullable: false })
+  // Không trả ra mặc định; nơi cần kiểm tra mật khẩu phải addSelect
+  @Column({
+    name: 'hash_password',
+    type: 'text',
+    nullable: false,
+    select: false,
+  })
   hashPassword!: string;
 
   @Column({ type: 'text', nullable: true, unique: true })
