@@ -13,6 +13,7 @@ import {
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
 import { ERROR_MESSAGES } from 'src/common/constant/error-messages.constant';
 import { isAdminUserType, UserType } from 'src/common/enum/user-type.enum';
+import { JwtPayload } from 'src/common/interface/jwt-payload.interface';
 
 @Injectable()
 export class LectureDownloadLogService {
@@ -33,9 +34,9 @@ export class LectureDownloadLogService {
 
   async findAll(
     query: GetDownloadLogQueryDto,
-    userId: string,
+    user: JwtPayload,
   ): Promise<PaginationResponseDto<LectureDownloadLogEntity>> {
-    const { page = 1, size = 10, lectureId } = query;
+    const { page = 1, size = 10, lectureId, userId, search } = query;
 
     const qb = this.downloadLogRepository
       .createQueryBuilder('log')
@@ -47,7 +48,19 @@ export class LectureDownloadLogService {
       qb.andWhere('log.lectureId = :lectureId', { lectureId });
     }
 
-    qb.andWhere('log.createdBy = :userId', { userId });
+    // Admin xem được log của mọi người (có thể lọc theo userId); người khác chỉ xem log của mình
+    if (!isAdminUserType(user.userType)) {
+      qb.andWhere('log.createdBy = :ownerId', { ownerId: user.userId });
+    } else if (userId) {
+      qb.andWhere('log.createdBy = :userId', { userId });
+    }
+
+    if (search) {
+      qb.andWhere(
+        '(lecture.title ILIKE :search OR lecture.code ILIKE :search OR user.fullName ILIKE :search OR user.userName ILIKE :search)',
+        { search: `%${search}%` },
+      );
+    }
 
     qb.skip((page - 1) * size).take(size);
 

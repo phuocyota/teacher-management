@@ -45,7 +45,7 @@ export class LectureDownloadLogController {
     @Query() query: GetDownloadLogQueryDto,
     @User() user: JwtPayload,
   ) {
-    return this.downloadLogService.findAll(query, user.userId);
+    return this.downloadLogService.findAll(query, user);
   }
 
   @Delete(':id')

@@ -141,7 +141,8 @@ export class LectureController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   removeResources(
     @Param('id', ParseUUIDPipe) id: string,
+    @User() user: JwtPayload,
   ): Promise<{ deletedCount: number }> {
-    return this.lectureService.removeResources(id);
+    return this.lectureService.removeResources(id, user);
   }
 }

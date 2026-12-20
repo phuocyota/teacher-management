@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsUUID, IsString, IsNotEmpty } from 'class-validator';
+import { IsUUID, IsString, IsNotEmpty, IsOptional } from 'class-validator';
 import { PaginationRequestDto } from 'src/common/dto/pagination.dto';
 
 export class CreateDownloadLogDto {
@@ -33,6 +33,16 @@ export class GetDownloadLogQueryDto extends PaginationRequestDto {
     example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
     required: false,
   })
+  @IsOptional()
   @IsUUID()
   lectureId?: string;
+
+  @ApiProperty({
+    description: 'ID người tải (chỉ admin dùng để lọc)',
+    example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+    required: false,
+  })
+  @IsOptional()
+  @IsUUID()
+  userId?: string;
 }

@@ -26,6 +26,7 @@ import { LectureResourceEntity } from './lecture/entity/lecture_resource.entity'
 import { LectureGroupEntity } from './lecture/entity/lecture_group.entity';
 import { LectureUserEntity } from './lecture/entity/lecture_user.entity';
 import { LectureDownloadLogEntity } from './lecture/entity/lecture_download_log.entity';
+import { LectureHistoryEntity } from './lecture/entity/lecture_history.entity';
 import { MiddlewareConsumer } from '@nestjs/common';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger-middleware';
 import { QuestionBankModule } from './question-bank/question-bank.module';
@@ -112,6 +113,7 @@ import { StudentSchoolYearEntity } from './student-school-year/student-school-ye
           LectureGroupEntity,
           LectureUserEntity,
           LectureDownloadLogEntity,
+          LectureHistoryEntity,
           SchoolEntity,
           StudentGroupEntity,
           StudentGroupMemberEntity,

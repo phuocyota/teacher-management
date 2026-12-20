@@ -27,6 +27,26 @@ import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
 import { autoMapListToDto } from 'src/common/utils/auto-map.util';
 import { EMPTY_UUID } from 'src/common/constant/constant';
 import { UploadService } from 'src/upload/upload.service';
+import { LectureHistoryService } from './lecture_history.service';
+import { LectureHistoryAction } from '../enum/lecture-history-action.enum';
+
+// Các trường giáo án được so sánh khi ghi lịch sử chỉnh sửa
+const TRACKED_FIELDS = [
+  'code',
+  'title',
+  'note',
+  'orderColumn',
+  'avatar',
+] as const;
+
+// Một thay đổi tài nguyên (file) của giáo án
+type ResourceChange = {
+  change: 'ADD' | 'REPLACE' | 'REMOVE';
+  type: Type;
+  source: Source;
+  from?: string;
+  to?: string;
+};
 
 @Injectable()
 export class LectureService {
@@ -36,6 +56,7 @@ export class LectureService {
     private readonly entityManager: EntityManager,
     private readonly groupService: GroupService,
     private readonly uploadService: UploadService,
+    private readonly lectureHistoryService: LectureHistoryService,
   ) {}
 
   async create(
@@ -66,6 +87,21 @@ export class LectureService {
           await manager.save(lectureResource);
         }
       }
+
+      await this.lectureHistoryService.record(
+        manager,
+        saved,
+        LectureHistoryAction.CREATE,
+        user.userId,
+        {
+          resources: (dto.resources ?? []).map((resource) => ({
+            change: 'ADD',
+            type: resource.type,
+            source: resource.source,
+            to: resource.url,
+          })),
+        },
+      );
 
       if (dto.groupId) {
         await this.groupService.checkById(dto.groupId);
@@ -319,6 +355,9 @@ export class LectureService {
         );
       }
 
+      // Giữ giá trị cũ để ghi lịch sử chỉnh sửa
+      const before = { ...lecture };
+
       if (dto.code !== undefined && dto.code !== lecture.code) {
         const existingLecture = await manager.findOne(LectureEntity, {
           where: { code: dto.code },
@@ -337,8 +376,39 @@ export class LectureService {
 
       const updated = await manager.save(lecture);
 
+      const fieldChanges: Record<string, { from: unknown; to: unknown }> = {};
+      for (const field of TRACKED_FIELDS) {
+        if ((before[field] ?? null) !== (updated[field] ?? null)) {
+          fieldChanges[field] = { from: before[field], to: updated[field] };
+        }
+      }
+      if (Object.keys(fieldChanges).length > 0) {
+        await this.lectureHistoryService.record(
+          manager,
+          updated,
+          LectureHistoryAction.UPDATE,
+          user.userId,
+          { fields: fieldChanges },
+        );
+      }
+
       if (dto.resources !== undefined) {
-        await this.syncLectureResources(manager, lecture, updated, dto, user);
+        const resourceChanges = await this.syncLectureResources(
+          manager,
+          lecture,
+          updated,
+          dto,
+          user,
+        );
+        if (resourceChanges.length > 0) {
+          await this.lectureHistoryService.record(
+            manager,
+            updated,
+            LectureHistoryAction.UPLOAD,
+            user.userId,
+            { resources: resourceChanges },
+          );
+        }
       }
 
       if (dto.groupId !== undefined) {
@@ -403,11 +473,29 @@ export class LectureService {
         await this.uploadService.deleteFileByPath(lecture.avatar);
       }
 
+      await this.lectureHistoryService.record(
+        manager,
+        lecture,
+        LectureHistoryAction.DELETE,
+        user.userId,
+        {
+          resources: (lecture.resources ?? []).map((resource) => ({
+            change: 'REMOVE',
+            type: resource.type,
+            source: resource.source,
+            from: resource.url,
+          })),
+        },
+      );
+
       await manager.delete(LectureEntity, { id });
     });
   }
 
-  async removeResources(id: string): Promise<{ deletedCount: number }> {
+  async removeResources(
+    id: string,
+    user: JwtPayload,
+  ): Promise<{ deletedCount: number }> {
     return runInTransaction(this.entityManager, async (manager) => {
       const lecture = await manager.findOne(LectureEntity, {
         where: { id },
@@ -433,6 +521,23 @@ export class LectureService {
         .where('lectureId = :id', { id })
         .execute();
 
+      if ((lecture.resources ?? []).length > 0) {
+        await this.lectureHistoryService.record(
+          manager,
+          lecture,
+          LectureHistoryAction.UPLOAD,
+          user.userId,
+          {
+            resources: (lecture.resources ?? []).map((resource) => ({
+              change: 'REMOVE',
+              type: resource.type,
+              source: resource.source,
+              from: resource.url,
+            })),
+          },
+        );
+      }
+
       return {
         deletedCount: result.affected ?? 0,
       };
@@ -457,7 +562,8 @@ export class LectureService {
     updatedLecture: LectureEntity,
     dto: UpdateLectureDto,
     user: JwtPayload,
-  ): Promise<void> {
+  ): Promise<ResourceChange[]> {
+    const changes: ResourceChange[] = [];
     const currentResources = lecture.resources ?? [];
     const targetResources = new Map<
       string,
@@ -488,6 +594,12 @@ export class LectureService {
       const targetResource = targetResources.get(resourceKey);
 
       if (!targetResource) {
+        changes.push({
+          change: 'REMOVE',
+          type: existingResource.type,
+          source: existingResource.source,
+          from: existingResource.url,
+        });
         await this.deleteOfflineLectureResourceFile(existingResource);
         await manager.remove(existingResource);
         continue;
@@ -503,6 +615,13 @@ export class LectureService {
       }
 
       if (existingResource.url !== targetResource.url) {
+        changes.push({
+          change: 'REPLACE',
+          type: existingResource.type,
+          source: existingResource.source,
+          from: existingResource.url,
+          to: targetResource.url,
+        });
         await this.deleteOfflineLectureResourceFile(
           existingResource,
           targetResource.url,
@@ -527,7 +646,15 @@ export class LectureService {
       lectureResource.url = resource.url;
       lectureResource.createdBy = user.userId;
       await manager.save(lectureResource);
+      changes.push({
+        change: 'ADD',
+        type: resource.type,
+        source: resource.source,
+        to: resource.url,
+      });
     }
+
+    return changes;
   }
 
   private getResourceKey(type: Type, source: Source): string {
