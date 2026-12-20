@@ -6,8 +6,8 @@ module.exports = {
       name: 'teacher-management',
       script: 'dist/main.js',
 
-      exec_mode: 'cluster',
-      instances: 4,
+      exec_mode: 'fork',
+      instances: 1,
       max_memory_restart: '512M',
 
       env: {
