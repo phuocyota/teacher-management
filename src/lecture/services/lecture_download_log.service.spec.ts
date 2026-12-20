@@ -49,6 +49,19 @@ describe('LectureDownloadLogService.findAll', () => {
     expect(where().some((w) => w.includes('ILIKE :search'))).toBe(true);
   });
 
+  it('admin lọc theo nhóm của người tải; giáo viên gửi groupId bị bỏ qua', async () => {
+    const admin = { userId: 'a1', userType: UserType.ADMIN } as JwtPayload;
+    await service.findAll({ groupId: 'g1' }, admin);
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('ug.group_id = :groupId'),
+      { groupId: 'g1' },
+    );
+    qb.andWhere.mockClear();
+    const teacher = { userId: 't1', userType: UserType.TEACHER } as JwtPayload;
+    await service.findAll({ groupId: 'g1' }, teacher);
+    expect(where().some((w) => w.includes('group_id'))).toBe(false);
+  });
+
   it('lọc theo khoảng ngày giờ Việt Nam, bao gồm hết ngày toDate', async () => {
     const user = { userId: 'a1', userType: UserType.ADMIN } as JwtPayload;
     await service.findAll(

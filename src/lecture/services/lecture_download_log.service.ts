@@ -91,7 +91,7 @@ export class LectureDownloadLogService {
     query: GetDownloadLogQueryDto,
     user: JwtPayload,
   ): Promise<PaginationResponseDto<LectureDownloadLogEntity>> {
-    const { page = 1, size = 10, lectureId, userId, search } = query;
+    const { page = 1, size = 10, lectureId, userId, groupId, search } = query;
 
     const qb = this.downloadLogRepository
       .createQueryBuilder('log')
@@ -106,8 +106,16 @@ export class LectureDownloadLogService {
     // Admin xem được log của mọi người (có thể lọc theo userId); người khác chỉ xem log của mình
     if (!isAdminUserType(user.userType)) {
       qb.andWhere('log.createdBy = :ownerId', { ownerId: user.userId });
-    } else if (userId) {
-      qb.andWhere('log.createdBy = :userId', { userId });
+    } else {
+      if (userId) {
+        qb.andWhere('log.createdBy = :userId', { userId });
+      }
+      if (groupId) {
+        qb.andWhere(
+          'EXISTS (SELECT 1 FROM user_group ug WHERE ug.user_id = log.created_by AND ug.group_id = :groupId)',
+          { groupId },
+        );
+      }
     }
 
     if (search) {

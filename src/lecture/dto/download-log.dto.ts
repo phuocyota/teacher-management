@@ -45,4 +45,13 @@ export class GetDownloadLogQueryDto extends DateRangePaginationRequestDto {
   @IsOptional()
   @IsUUID()
   userId?: string;
+
+  @ApiProperty({
+    description: 'ID nhóm: chỉ lấy log của người dùng thuộc nhóm (chỉ admin)',
+    example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+    required: false,
+  })
+  @IsOptional()
+  @IsUUID()
+  groupId?: string;
 }
