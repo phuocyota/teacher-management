@@ -1,9 +1,9 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsUUID } from 'class-validator';
-import { PaginationRequestDto } from 'src/common/dto/pagination.dto';
+import { DateRangePaginationRequestDto } from 'src/common/dto/date-range.dto';
 import { LectureHistoryAction } from '../enum/lecture-history-action.enum';
 
-export class GetLectureHistoryQueryDto extends PaginationRequestDto {
+export class GetLectureHistoryQueryDto extends DateRangePaginationRequestDto {
   @ApiPropertyOptional({ description: 'ID của bài giảng' })
   @IsOptional()
   @IsUUID()

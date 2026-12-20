@@ -6,6 +6,7 @@ import { LectureEntity } from '../entity/lecture.entity';
 import { LectureHistoryAction } from '../enum/lecture-history-action.enum';
 import { GetLectureHistoryQueryDto } from '../dto/lecture-history.dto';
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
+import { applyDateRange } from 'src/common/dto/date-range.dto';
 
 @Injectable()
 export class LectureHistoryService {
@@ -60,6 +61,8 @@ export class LectureHistoryService {
         { search: `%${search}%` },
       );
     }
+
+    applyDateRange(qb, 'log.createdAt', query);
 
     qb.skip((page - 1) * size).take(size);
 

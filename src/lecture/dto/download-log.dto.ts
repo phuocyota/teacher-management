@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsUUID, IsString, IsNotEmpty, IsOptional } from 'class-validator';
-import { PaginationRequestDto } from 'src/common/dto/pagination.dto';
+import { DateRangePaginationRequestDto } from 'src/common/dto/date-range.dto';
 
 export class CreateDownloadLogDto {
   @ApiProperty({
@@ -27,7 +27,7 @@ export class CreateDownloadLogDto {
   type: string;
 }
 
-export class GetDownloadLogQueryDto extends PaginationRequestDto {
+export class GetDownloadLogQueryDto extends DateRangePaginationRequestDto {
   @ApiProperty({
     description: 'ID của bài giảng',
     example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',

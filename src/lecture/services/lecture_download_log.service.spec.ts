@@ -48,4 +48,18 @@ describe('LectureDownloadLogService.findAll', () => {
     });
     expect(where().some((w) => w.includes('ILIKE :search'))).toBe(true);
   });
+
+  it('lọc theo khoảng ngày giờ Việt Nam, bao gồm hết ngày toDate', async () => {
+    const user = { userId: 'a1', userType: UserType.ADMIN } as JwtPayload;
+    await service.findAll(
+      { fromDate: '2026-12-01', toDate: '2026-12-02' },
+      user,
+    );
+    expect(qb.andWhere).toHaveBeenCalledWith('log.createdAt >= :fromDate', {
+      fromDate: new Date('2026-11-30T17:00:00Z'),
+    });
+    expect(qb.andWhere).toHaveBeenCalledWith('log.createdAt < :toDate', {
+      toDate: new Date('2026-12-02T17:00:00Z'),
+    });
+  });
 });

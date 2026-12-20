@@ -11,6 +11,7 @@ import {
   GetDownloadLogQueryDto,
 } from '../dto/download-log.dto';
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
+import { applyDateRange } from 'src/common/dto/date-range.dto';
 import { ERROR_MESSAGES } from 'src/common/constant/error-messages.constant';
 import { isAdminUserType, UserType } from 'src/common/enum/user-type.enum';
 import { JwtPayload } from 'src/common/interface/jwt-payload.interface';
@@ -61,6 +62,8 @@ export class LectureDownloadLogService {
         { search: `%${search}%` },
       );
     }
+
+    applyDateRange(qb, 'log.createdAt', query);
 
     qb.skip((page - 1) * size).take(size);
 
