@@ -4,8 +4,9 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import { LectureDownloadLogEntity } from '../entity/lecture_download_log.entity';
+import { LectureResourceEntity } from '../entity/lecture_resource.entity';
 import {
   CreateDownloadLogDto,
   GetDownloadLogQueryDto,
@@ -21,7 +22,60 @@ export class LectureDownloadLogService {
   constructor(
     @InjectRepository(LectureDownloadLogEntity)
     private readonly downloadLogRepository: Repository<LectureDownloadLogEntity>,
+    @InjectRepository(LectureResourceEntity)
+    private readonly resourceRepository: Repository<LectureResourceEntity>,
   ) {}
+
+  /**
+   * Ghi log khi nginx phục vụ file /uploads/*.zip (nginx mirror gọi sang, kèm token người tải).
+   * Bỏ qua request tải tiếp (Range không bắt đầu từ 0), file không thuộc bài giảng nào,
+   * và lượt tải trùng trong 10 phút (app tải lại, nginx fallback sang thư mục backup).
+   */
+  async trackServedFile(
+    originalUri: string | undefined,
+    method: string | undefined,
+    range: string | undefined,
+    userId: string,
+  ): Promise<boolean> {
+    if (!originalUri || (method && method.toUpperCase() !== 'GET')) {
+      return false;
+    }
+    if (range && !/^bytes=0-/i.test(range.trim())) return false;
+
+    let path: string;
+    try {
+      path = decodeURIComponent(originalUri.split(/[?#]/)[0]).replace(
+        /^\/+/,
+        '',
+      );
+    } catch {
+      return false;
+    }
+    if (!path.startsWith('uploads/')) return false;
+
+    const resource = await this.resourceRepository
+      .createQueryBuilder('resource')
+      .innerJoinAndSelect('resource.lecture', 'lecture')
+      .where('resource.url = :path', { path })
+      .getOne();
+    if (!resource?.lecture) return false;
+
+    const duplicated = await this.downloadLogRepository.exists({
+      where: {
+        lectureId: resource.lecture.id,
+        path,
+        createdBy: userId,
+        createdAt: MoreThan(new Date(Date.now() - 10 * 60 * 1000)),
+      },
+    });
+    if (duplicated) return false;
+
+    await this.create(
+      { lectureId: resource.lecture.id, path, type: resource.type },
+      userId,
+    );
+    return true;
+  }
 
   async create(dto: CreateDownloadLogDto, userId: string): Promise<void> {
     const log = new LectureDownloadLogEntity();

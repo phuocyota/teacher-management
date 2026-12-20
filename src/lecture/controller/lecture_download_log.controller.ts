@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
@@ -36,6 +38,24 @@ export class LectureDownloadLogController {
     @User() user: JwtPayload,
   ): Promise<void> {
     await this.downloadLogService.create(dto, user.userId);
+  }
+
+  // Chỉ nginx gọi (mirror của GET /uploads/*.zip); token người tải đi kèm header Authorization
+  @Post('nginx')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Nginx ghi log khi phục vụ file zip bài giảng' })
+  async logServedFile(
+    @Headers('x-original-uri') originalUri: string | undefined,
+    @Headers('x-original-method') method: string | undefined,
+    @Headers('range') range: string | undefined,
+    @User() user: JwtPayload,
+  ): Promise<void> {
+    await this.downloadLogService.trackServedFile(
+      originalUri,
+      method,
+      range,
+      user.userId,
+    );
   }
 
   @Get()

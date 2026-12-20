@@ -19,7 +19,7 @@ describe('LectureDownloadLogService.findAll', () => {
     }
     qb.getManyAndCount = jest.fn().mockResolvedValue([[], 0]);
     const repo = { createQueryBuilder: jest.fn().mockReturnValue(qb) };
-    service = new LectureDownloadLogService(repo as never);
+    service = new LectureDownloadLogService(repo as never, {} as never);
   });
 
   const where = () =>
@@ -61,5 +61,74 @@ describe('LectureDownloadLogService.findAll', () => {
     expect(qb.andWhere).toHaveBeenCalledWith('log.createdAt < :toDate', {
       toDate: new Date('2026-12-02T17:00:00Z'),
     });
+  });
+});
+
+describe('LectureDownloadLogService.trackServedFile', () => {
+  const resource = { type: 'LESSON', lecture: { id: 'l1' } };
+  let getOne: jest.Mock;
+  let logRepo: { exists: jest.Mock; save: jest.Mock };
+  let service: LectureDownloadLogService;
+
+  beforeEach(() => {
+    getOne = jest.fn().mockResolvedValue(resource);
+    const qb: Record<string, jest.Mock> = { getOne };
+    qb.innerJoinAndSelect = jest.fn().mockReturnValue(qb);
+    qb.where = jest.fn().mockReturnValue(qb);
+    logRepo = {
+      exists: jest.fn().mockResolvedValue(false),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new LectureDownloadLogService(
+      logRepo as never,
+      { createQueryBuilder: jest.fn().mockReturnValue(qb) } as never,
+    );
+  });
+
+  const uri = '/uploads/1-B%C3%A0i%20A.zip?v=1';
+
+  it('giải mã URI, tìm bài giảng theo url resource và ghi log cho người tải', async () => {
+    await expect(
+      service.trackServedFile(uri, 'GET', undefined, 'u1'),
+    ).resolves.toBe(true);
+    expect(logRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lectureId: 'l1',
+        path: 'uploads/1-Bài A.zip',
+        type: 'LESSON',
+        createdBy: 'u1',
+      }),
+    );
+  });
+
+  it('ghi khi Range bắt đầu từ 0, bỏ qua khi tải tiếp giữa chừng hoặc HEAD', async () => {
+    await expect(
+      service.trackServedFile(uri, 'GET', 'bytes=0-', 'u1'),
+    ).resolves.toBe(true);
+    await expect(
+      service.trackServedFile(uri, 'GET', 'bytes=1000-', 'u1'),
+    ).resolves.toBe(false);
+    await expect(
+      service.trackServedFile(uri, 'HEAD', undefined, 'u1'),
+    ).resolves.toBe(false);
+    expect(logRepo.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('bỏ qua file không thuộc bài giảng, URI lỗi và lượt tải trùng', async () => {
+    getOne.mockResolvedValueOnce(null);
+    await expect(
+      service.trackServedFile(uri, 'GET', undefined, 'u1'),
+    ).resolves.toBe(false);
+    await expect(
+      service.trackServedFile('/uploads/%E0%A4%A.zip', 'GET', undefined, 'u1'),
+    ).resolves.toBe(false);
+    await expect(
+      service.trackServedFile('/other/a.zip', 'GET', undefined, 'u1'),
+    ).resolves.toBe(false);
+    logRepo.exists.mockResolvedValueOnce(true);
+    await expect(
+      service.trackServedFile(uri, 'GET', undefined, 'u1'),
+    ).resolves.toBe(false);
+    expect(logRepo.save).not.toHaveBeenCalled();
   });
 });
