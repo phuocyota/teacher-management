@@ -118,19 +118,28 @@ export class QuestionBankZipImportService {
       if (question.keyAnswers) {
         continue;
       }
+      // Cho phép 3 lựa chọn A, B, C hoặc 4 lựa chọn A, B, C, D.
       const labels = question.answers.map((answer) => answer.label);
-      const labelSet = new Set<string>(labels);
+      const expectedLabels = ['A', 'B', 'C', 'D'].slice(0, labels.length);
       if (
-        labels.length !== 4 ||
-        labelSet.size !== 4 ||
-        !['A', 'B', 'C', 'D'].every((label) => labelSet.has(label))
+        labels.length < 3 ||
+        labels.length > 4 ||
+        labels.some((label, index) => label !== expectedLabels[index])
       ) {
         throw new BadRequestException(
-          `Câu ${question.number} phải có đủ bốn lựa chọn A, B, C, D`,
+          `Câu ${question.number} phải có 3 lựa chọn A, B, C hoặc 4 lựa chọn A, B, C, D`,
         );
       }
       if (!document.answerKey[question.number]) {
         throw new BadRequestException(`Câu ${question.number} thiếu ĐÁP ÁN`);
+      }
+      const correctLabels = question.correctLabels ?? [
+        document.answerKey[question.number],
+      ];
+      if (correctLabels.some((label) => !labels.includes(label))) {
+        throw new BadRequestException(
+          `ĐÁP ÁN câu ${question.number} không có trong các lựa chọn`,
+        );
       }
       if (!['single_choice', 'multiple_choice'].includes(question.kind)) {
         throw new BadRequestException(

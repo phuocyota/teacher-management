@@ -95,6 +95,44 @@ describe('QuestionBankZipImportService', () => {
   });
 });
 
+describe('QuestionBankZipImportService answer options', () => {
+  const importWith = (labels: string[], answer: string) => {
+    const deps = dependencies();
+    const document = validDocument() as {
+      questions: { answers: unknown }[];
+      answerKey: Record<number, string>;
+    };
+    document.questions[0].answers = labels.map((label) => ({
+      label,
+      parts: [{ content: label, contentType: ContentTypes.TEXT }],
+    }));
+    document.answerKey = { 1: answer };
+    deps.structuredParser.parsePages.mockResolvedValue({
+      document,
+      sections: [],
+    });
+    const service = createService(deps);
+    jest.spyOn(service as any, 'replaceResources').mockResolvedValue({});
+    return service.importExamFromZip('bank', Buffer.from('zip'));
+  };
+
+  it('accepts a question with three options A, B, C', async () => {
+    await expect(importWith(['A', 'B', 'C'], 'C')).resolves.toBeDefined();
+  });
+
+  it('rejects a question with only two options', async () => {
+    await expect(importWith(['A', 'B'], 'A')).rejects.toThrow(
+      '3 lựa chọn A, B, C',
+    );
+  });
+
+  it('rejects an answer key outside the three options', async () => {
+    await expect(importWith(['A', 'B', 'C'], 'D')).rejects.toThrow(
+      'không có trong các lựa chọn',
+    );
+  });
+});
+
 describe('QuestionBankZipImportService persistence', () => {
   it('saves every correct label and the key of matching questions', async () => {
     const deps = dependencies();
