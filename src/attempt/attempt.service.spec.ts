@@ -299,6 +299,91 @@ describe('AttemptService', () => {
     },
   );
 
+  it.each([
+    { type: QuestionType.TEXT_INPUT, textValue: ' Fish ', expected: true },
+    { type: QuestionType.TEXT_INPUT, textValue: 'i', expected: true },
+    { type: QuestionType.TEXT_INPUT, textValue: 'fsh', expected: false },
+    { type: QuestionType.MATCHING, textValue: '2-d,1-b', expected: true },
+    { type: QuestionType.MATCHING, textValue: '1-d,2-b', expected: false },
+    { type: QuestionType.MATCHING, textValue: '1-b', expected: false },
+    { type: QuestionType.ORDERING, textValue: '2,1,3', expected: true },
+    { type: QuestionType.ORDERING, textValue: '1,2,3', expected: false },
+  ])(
+    'chấm tự động câu $type với bài nộp "$textValue"',
+    async ({ type, textValue, expected }) => {
+      const deps = createServiceDependencies();
+      const service = createService(deps);
+      const correctAnswers = {
+        [QuestionType.TEXT_INPUT]: [
+          { content: 'i', contentType: ContentTypes.TEXT },
+          { content: 'fish', contentType: ContentTypes.TEXT },
+        ],
+        [QuestionType.MATCHING]: [
+          { content: 'garden - Hình b', meta: { leftKey: '1', rightKey: 'b' } },
+          { content: 'horse - Hình d', meta: { leftKey: '2', rightKey: 'd' } },
+        ],
+        [QuestionType.ORDERING]: [
+          { content: 'like', meta: { label: '1', position: 2 } },
+          { content: 'I', meta: { label: '2', position: 1 } },
+          { content: 'milk.', meta: { label: '3', position: 3 } },
+        ],
+      }[type].map((answer, index) => ({
+        contentType: ContentTypes.TEXT,
+        ...answer,
+        id: `answer-${index}`,
+        questionId: 'question-1',
+        isCorrect: true,
+      }));
+      deps.attemptRepo.findOne.mockResolvedValue({
+        id: 'attempt-1',
+        questionBankId: 'bank-1',
+        questionBank: { totalMarks: 10 },
+        status: AttemptStatus.DOING,
+      });
+      deps.attemptRepo.save.mockImplementation((attempt) => attempt);
+      deps.questionRepo.find.mockResolvedValue([{ id: 'question-1', type }]);
+      deps.answerRepo.find.mockResolvedValue(correctAnswers);
+      deps.questionBankQuestionRepo.find.mockResolvedValue([
+        { questionId: 'question-1', points: 1 },
+      ]);
+
+      await expect(
+        service.endPublic('attempt-1', {
+          answers: [{ questionId: 'question-1', textValue }],
+        }),
+      ).resolves.toMatchObject({
+        correctQuestions: expected ? 1 : 0,
+        score: expected ? 10 : 0,
+      });
+    },
+  );
+
+  it('để giáo viên chấm câu điền không có đáp án lưu sẵn', async () => {
+    const deps = createServiceDependencies();
+    const service = createService(deps);
+    deps.attemptRepo.findOne.mockResolvedValue({
+      id: 'attempt-1',
+      questionBankId: 'bank-1',
+      status: AttemptStatus.DOING,
+    });
+    deps.attemptRepo.save.mockImplementation((attempt) => attempt);
+    deps.questionRepo.find.mockResolvedValue([
+      { id: 'question-1', type: QuestionType.TEXT_INPUT },
+    ]);
+    deps.answerRepo.find.mockResolvedValue([]);
+    deps.questionBankQuestionRepo.find.mockResolvedValue([
+      { questionId: 'question-1', points: 1 },
+    ]);
+
+    await service.endPublic('attempt-1', {
+      answers: [{ questionId: 'question-1', textValue: 'bài tự luận' }],
+    });
+
+    expect(deps.studentAnswerRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ isCorrect: undefined, pointsEarned: 0 }),
+    );
+  });
+
   it('rejects submitting the same question twice before replacing answers', async () => {
     const deps = createServiceDependencies();
     const service = createService(deps);
@@ -307,7 +392,9 @@ describe('AttemptService', () => {
       questionBankId: 'bank-1',
       status: AttemptStatus.DOING,
     });
-    deps.questionBankQuestionRepo.find.mockResolvedValue([{ questionId: 'question-1' }]);
+    deps.questionBankQuestionRepo.find.mockResolvedValue([
+      { questionId: 'question-1' },
+    ]);
     const answer = { questionId: 'question-1', answerId: 'answer-1' };
 
     await expect(

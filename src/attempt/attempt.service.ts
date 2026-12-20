@@ -460,7 +460,15 @@ export class AttemptService {
           questionType === QuestionType.TEXT_INPUT ||
           questionType === QuestionType.MATCHING ||
           questionType === QuestionType.ORDERING
-            ? undefined
+            ? this.gradeOpenAnswer(
+                questionType,
+                submitted.textValue,
+                answerEntities.filter(
+                  (answer) =>
+                    answer.questionId === submitted.questionId &&
+                    answer.isCorrect,
+                ),
+              )
             : correctIds.length > 0 &&
               normalizedSelectedIds.length === correctIds.length &&
               normalizedSelectedIds.every(
@@ -1925,6 +1933,73 @@ export class AttemptService {
           isSelected: selectedIdSet.has(answer.id),
         };
       }),
+    );
+  }
+
+  // Chấm tự động câu điền, nối cột, sắp xếp khi đề có lưu đáp án đúng.
+  // Đề không có đáp án (ví dụ tự luận) thì trả undefined để giáo viên chấm như trước.
+  private gradeOpenAnswer(
+    questionType: QuestionType,
+    textValue: string | undefined,
+    correctAnswers: AnswerEntity[],
+  ): boolean | undefined {
+    const normalize = (value: string) =>
+      value.replace(/[’‘]/g, "'").trim().replace(/\s+/g, ' ').toLowerCase();
+    const submittedText = textValue?.trim() ?? '';
+
+    if (questionType === QuestionType.TEXT_INPUT) {
+      const accepted = correctAnswers
+        .filter((answer) => answer.contentType === ContentTypes.TEXT)
+        .map((answer) => normalize(answer.content));
+      if (accepted.length === 0) return undefined;
+      return accepted.includes(normalize(submittedText));
+    }
+
+    if (questionType === QuestionType.MATCHING) {
+      // Đáp án đúng lưu từng cặp trong meta: leftKey - rightKey. Bài nộp dạng "1-b,2-d".
+      const expected = new Map<string, string>();
+      for (const answer of correctAnswers) {
+        const { leftKey, rightKey } = answer.meta ?? {};
+        if (typeof leftKey === 'string' && typeof rightKey === 'string') {
+          expected.set(normalize(leftKey), normalize(rightKey));
+        }
+      }
+      if (expected.size === 0) return undefined;
+      const submittedPairs = new Map<string, string>();
+      for (const pair of submittedText.split(',')) {
+        const [left, ...right] = pair.split('-');
+        if (left?.trim() && right.length > 0) {
+          submittedPairs.set(normalize(left), normalize(right.join('-')));
+        }
+      }
+      return (
+        submittedPairs.size === expected.size &&
+        [...expected].every(
+          ([left, right]) => submittedPairs.get(left) === right,
+        )
+      );
+    }
+
+    // ORDERING: đáp án đúng lưu nhãn (meta.label) theo vị trí (meta.position). Bài nộp dạng "2,1,3".
+    const expectedOrder = correctAnswers
+      .filter(
+        (answer) =>
+          typeof answer.meta?.label === 'string' &&
+          typeof answer.meta?.position === 'number',
+      )
+      .sort(
+        (left, right) =>
+          (left.meta!.position as number) - (right.meta!.position as number),
+      )
+      .map((answer) => normalize(answer.meta!.label as string));
+    if (expectedOrder.length === 0) return undefined;
+    const submittedOrder = submittedText
+      .split(',')
+      .map((item) => normalize(item))
+      .filter(Boolean);
+    return (
+      submittedOrder.length === expectedOrder.length &&
+      submittedOrder.every((item, index) => item === expectedOrder[index])
     );
   }
 
