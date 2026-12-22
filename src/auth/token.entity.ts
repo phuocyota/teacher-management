@@ -1,10 +1,12 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity('token')
 export class TokenEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  // AuthGuard tra theo cột này ở mỗi request
+  @Index()
   @Column()
   token: string;
 

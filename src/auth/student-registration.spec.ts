@@ -54,7 +54,7 @@ describe('Public student registration HTTP', () => {
       ],
     }).compile();
     app = module.createNestApplication();
-    app.useGlobalGuards(new AuthGuard(app.get(Reflector)));
+    app.useGlobalGuards(new AuthGuard(app.get(Reflector), {} as never));
     await app.init();
   });
   afterAll(() => app.close());

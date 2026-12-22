@@ -83,6 +83,10 @@ export class AuthService {
     return { accessToken, userId: user.id, userType: user.userType, deviceId };
   }
 
+  async logout(token: string): Promise<void> {
+    await this.tokenRepo.delete({ token });
+  }
+
   async isTokenAlive(
     token: string,
   ): Promise<{ alive: boolean; expiredAt?: Date }> {

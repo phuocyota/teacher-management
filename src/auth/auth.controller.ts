@@ -104,6 +104,14 @@ export class AuthController {
     return this.authService.register(dto);
   }
 
+  @Post('logout')
+  @ApiOperation({ summary: 'Đăng xuất, thu hồi token đang dùng' })
+  @ApiBearerAuth('access-token')
+  @ApiResponse({ status: 201, description: 'Đăng xuất thành công' })
+  async logout(@Headers('authorization') authorization: string) {
+    await this.authService.logout(authorization.replace('Bearer ', ''));
+  }
+
   @Public()
   @Post('token/check')
   @ApiOperation({ summary: 'Check token alive' })
