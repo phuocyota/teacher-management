@@ -12,6 +12,7 @@ import {
   UseGuards,
   ValidationPipe,
   ForbiddenException,
+  Headers,
 } from '@nestjs/common';
 import { UserService } from './user.service';
 import {
@@ -144,8 +145,14 @@ export class UserController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ChangePasswordDto,
     @User() user: JwtPayload,
+    @Headers('authorization') authorization?: string,
   ) {
-    return this.userService.changePassword(id, dto, user);
+    return this.userService.changePassword(
+      id,
+      dto,
+      user,
+      authorization?.replace('Bearer ', ''),
+    );
   }
 
   @UseGuards(RolesGuard)
@@ -159,8 +166,14 @@ export class UserController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ValidationPipe({ whitelist: true })) dto: ResetPasswordDto,
     @User() user: JwtPayload,
+    @Headers('authorization') authorization?: string,
   ) {
-    return this.userService.resetPassword(id, dto.newPassword, user);
+    return this.userService.resetPassword(
+      id,
+      dto.newPassword,
+      user,
+      authorization?.replace('Bearer ', ''),
+    );
   }
 
   @UseGuards(RolesGuard)

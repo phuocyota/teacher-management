@@ -26,6 +26,7 @@ import { StudentGroupEntity } from 'src/student-group/student-group.entity';
 import { SchoolEntity } from 'src/school/school.entity';
 import { AttemptEntity } from 'src/attempt/attempt.entity';
 import { CertificateLevel } from 'src/common/enum/certificate-level.enum';
+import { TokenEntity } from 'src/auth/token.entity';
 
 type StudentCertificateRow = {
   attemptId: string;
@@ -66,6 +67,18 @@ export class UserService extends BaseService<UserEntity> {
 
   protected getEntityName(): string {
     return 'User';
+  }
+
+  /** Xóa token để đăng xuất user khỏi mọi thiết bị, trừ phiên exceptToken (nếu có). */
+  private async revokeTokens(
+    manager: EntityManager,
+    userId: string,
+    exceptToken?: string,
+  ): Promise<void> {
+    await manager.delete(TokenEntity, {
+      userId,
+      ...(exceptToken && { token: Not(exceptToken) }),
+    });
   }
 
   private async generateNextTeacherCode(
@@ -361,7 +374,11 @@ export class UserService extends BaseService<UserEntity> {
         );
       }
 
-      return userRepo.save(existingUser);
+      const savedUser = await userRepo.save(existingUser);
+      if (savedUser.isDisabled) {
+        await this.revokeTokens(manager, id);
+      }
+      return savedUser;
     });
   }
 
@@ -406,6 +423,7 @@ export class UserService extends BaseService<UserEntity> {
     id: string,
     dto: ChangePasswordDto,
     user?: JwtPayload,
+    currentToken?: string,
   ): Promise<void> {
     const queryRunner = this.entityManager.connection.createQueryRunner();
     await queryRunner.connect();
@@ -442,6 +460,7 @@ export class UserService extends BaseService<UserEntity> {
       existingUser.updatedBy = user?.userId;
 
       await userRepo.save(existingUser);
+      await this.revokeTokens(queryRunner.manager, id, currentToken);
       await queryRunner.commitTransaction();
     } catch (error) {
       await queryRunner.rollbackTransaction();
@@ -458,16 +477,23 @@ export class UserService extends BaseService<UserEntity> {
     id: string,
     newPassword: string,
     user: JwtPayload,
+    currentToken?: string,
   ): Promise<void> {
     const hashPassword = await bcrypt.hash(newPassword, 10);
-    const { affected } = await this.repo.update(id, {
-      hashPassword,
-      updatedBy: user.userId,
-    });
+    await runInTransaction(this.entityManager, async (manager) => {
+      const { affected } = await manager.update(UserEntity, id, {
+        hashPassword,
+        updatedBy: user.userId,
+      });
 
-    if (!affected) {
-      throw new NotFoundException(ERROR_MESSAGES.NOT_FOUND(ENTITY_NAMES.USER));
-    }
+      if (!affected) {
+        throw new NotFoundException(
+          ERROR_MESSAGES.NOT_FOUND(ENTITY_NAMES.USER),
+        );
+      }
+
+      await this.revokeTokens(manager, id, currentToken);
+    });
   }
 
   /**
@@ -739,6 +765,9 @@ export class UserService extends BaseService<UserEntity> {
       existingUser.updatedBy = user?.userId;
 
       const result = await userRepo.save(existingUser);
+      if (result.isDisabled) {
+        await this.revokeTokens(queryRunner.manager, id);
+      }
       await queryRunner.commitTransaction();
       return result;
     } catch (error) {

@@ -14,6 +14,9 @@ import { RequestLoggerMiddleware } from './common/middleware/request-logger-midd
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // Chỉ tin X-Forwarded-For do nginx cùng máy gửi, để req.ip là IP thật của client.
+  app.set('trust proxy', 'loopback');
+
   const requestLogger = app.get(RequestLoggerMiddleware);
   app.use((req: Request, res: Response, next: NextFunction) => {
     requestLogger.track(req, res);

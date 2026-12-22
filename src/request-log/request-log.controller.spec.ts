@@ -15,6 +15,7 @@ import { sign } from 'jsonwebtoken';
 import { IncomingMessage, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { PassThrough } from 'node:stream';
+import { AuthService } from '../auth/auth.service';
 import { Public } from '../common/decorator/public.decorator';
 import { UserType } from '../common/enum/user-type.enum';
 import { AuthGuard } from '../common/guard/auth.guard';
@@ -38,6 +39,10 @@ class PublicTestController {
   controllers: [PublicTestController],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
+    {
+      provide: AuthService,
+      useValue: { isTokenAlive: () => Promise.resolve({ alive: true }) },
+    },
     RequestLoggerMiddleware,
   ],
 })

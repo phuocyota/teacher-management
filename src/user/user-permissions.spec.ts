@@ -14,10 +14,23 @@ describe('Quyền ghi tài khoản và đặt lại mật khẩu', () => {
   let app: INestApplication<Server>;
   let userType: UserType;
   const repo = { update: jest.fn() };
+  const queryRunner = {
+    connect: jest.fn(),
+    startTransaction: jest.fn(),
+    commitTransaction: jest.fn(),
+    rollbackTransaction: jest.fn(),
+    release: jest.fn(),
+    manager: {
+      update: (_entity: unknown, id: string, values: object): unknown =>
+        repo.update(id, values),
+      delete: jest.fn(),
+    },
+  };
   const service = Object.assign(
     Object.create(UserService.prototype) as object,
     {
       repo,
+      entityManager: { connection: { createQueryRunner: () => queryRunner } },
       updateUser: jest.fn(),
       addNfcId: jest.fn(),
       toggleDisabled: jest.fn(),
