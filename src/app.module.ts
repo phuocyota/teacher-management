@@ -75,6 +75,8 @@ import { VersionEntity } from './version/version.entity';
 import { VersionModule } from './version/version.module';
 import { RequestLogEntity } from './request-log/request-log.entity';
 import { RequestLogModule } from './request-log/request-log.module';
+import { LoginLogEntity } from './login-log/login-log.entity';
+import { LoginLogModule } from './login-log/login-log.module';
 import { SchoolYearModule } from './school-year/school-year.module';
 import { SchoolYearEntity } from './school-year/school-year.entity';
 import { StudentSchoolYearModule } from './student-school-year/student-school-year.module';
@@ -139,6 +141,7 @@ import { StudentSchoolYearEntity } from './student-school-year/student-school-ye
           GoldenBellRoomStateEntity,
           VersionEntity,
           RequestLogEntity,
+          LoginLogEntity,
           SchoolYearEntity,
           StudentSchoolYearEntity,
         ],
@@ -172,6 +175,7 @@ import { StudentSchoolYearEntity } from './student-school-year/student-school-ye
     ZoneModule,
     VersionModule,
     RequestLogModule,
+    LoginLogModule,
     SchoolYearModule,
     StudentSchoolYearModule,
   ],

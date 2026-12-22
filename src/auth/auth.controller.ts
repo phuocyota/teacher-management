@@ -4,6 +4,7 @@ import {
   Body,
   BadRequestException,
   Headers,
+  Ip,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { CardLoginDto, LoginDto } from './dto/login.dto';
@@ -15,12 +16,16 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Public } from 'src/common/decorator/public.decorator';
+import { LoginLogService } from 'src/login-log/login-log.service';
 import { TokenCheckDto } from './dto/token-check.dto';
 
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly loginLogService: LoginLogService,
+  ) {}
 
   @Public()
   @Post('login')
@@ -28,8 +33,10 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Login successful' })
   @ApiResponse({ status: 400, description: 'Missing cardId' })
   @ApiResponse({ status: 401, description: 'Invalid cardId' })
-  async login(@Body() dto: CardLoginDto) {
-    return this.authService.loginByCard(dto);
+  async login(@Body() dto: CardLoginDto, @Ip() ip: string) {
+    const result = await this.authService.loginByCard(dto);
+    await this.loginLogService.create(result.userId, ip);
+    return result;
   }
 
   @Public()
@@ -40,8 +47,10 @@ export class AuthController {
     status: 401,
     description: 'Invalid credentials or not an admin',
   })
-  async loginAdmin(@Body() dto: LoginDto) {
-    return this.authService.loginAdmin(dto);
+  async loginAdmin(@Body() dto: LoginDto, @Ip() ip: string) {
+    const result = await this.authService.loginAdmin(dto);
+    await this.loginLogService.create(result.userId, ip);
+    return result;
   }
 
   @Public()
@@ -52,8 +61,10 @@ export class AuthController {
     status: 401,
     description: 'Invalid credentials or not a teacher',
   })
-  async loginTeacher(@Body() dto: LoginDto) {
-    return this.authService.loginTeacher(dto);
+  async loginTeacher(@Body() dto: LoginDto, @Ip() ip: string) {
+    const result = await this.authService.loginTeacher(dto);
+    await this.loginLogService.create(result.userId, ip);
+    return result;
   }
 
   @Public()
@@ -64,8 +75,10 @@ export class AuthController {
     status: 401,
     description: 'Invalid credentials or not a student',
   })
-  async loginStudent(@Body() dto: LoginDto) {
-    return this.authService.loginStudent(dto);
+  async loginStudent(@Body() dto: LoginDto, @Ip() ip: string) {
+    const result = await this.authService.loginStudent(dto);
+    await this.loginLogService.create(result.userId, ip);
+    return result;
   }
 
   @Public()
@@ -76,8 +89,10 @@ export class AuthController {
     status: 401,
     description: 'Invalid credentials or not a business user',
   })
-  async loginBusiness(@Body() dto: LoginDto) {
-    return this.authService.loginBusiness(dto);
+  async loginBusiness(@Body() dto: LoginDto, @Ip() ip: string) {
+    const result = await this.authService.loginBusiness(dto);
+    await this.loginLogService.create(result.userId, ip);
+    return result;
   }
 
   @Public()
