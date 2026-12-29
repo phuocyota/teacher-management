@@ -33,6 +33,10 @@ import {
   StudentGroupWithSubjectsDto,
   UpdateStudentGroupSubjectsDto,
 } from './dto/student-group-subject.dto';
+import {
+  AddHomeroomTeacherDto,
+  StudentGroupWithHomeroomTeachersDto,
+} from './dto/homeroom-teacher.dto';
 import { PaginationResponseDto } from 'src/common/dto/pagination.dto';
 import { RolesGuard } from 'src/common/guard/roles.guard';
 import { Roles } from 'src/common/decorator/roles.decorator';
@@ -101,6 +105,43 @@ export class StudentGroupController {
     dto: UpdateStudentGroupSubjectsDto,
   ): Promise<StudentGroupWithSubjectsDto> {
     return this.studentGroupService.updateSubjects(id, dto.subjectIds);
+  }
+
+  // Phải đặt trước @Get(':id') để không bị hiểu là một ID
+  @Get('homeroom-teachers')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
+  @ApiOperation({ summary: 'Lấy các lớp của trường kèm giáo viên chủ nhiệm' })
+  @ApiQuery({ name: 'schoolId', required: true, type: String })
+  @ApiOkResponse({ type: [StudentGroupWithHomeroomTeachersDto] })
+  findWithHomeroomTeachers(
+    @Query('schoolId', ParseUUIDPipe) schoolId: string,
+  ): Promise<StudentGroupWithHomeroomTeachersDto[]> {
+    return this.studentGroupService.findWithHomeroomTeachers(schoolId);
+  }
+
+  @Post(':id/homeroom-teachers')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
+  @ApiOperation({ summary: 'Thêm giáo viên chủ nhiệm cho lớp' })
+  @ApiCreatedResponse({ description: 'Thêm thành công' })
+  addHomeroomTeacher(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ValidationPipe({ transform: true, whitelist: true }))
+    dto: AddHomeroomTeacherDto,
+  ): Promise<void> {
+    return this.studentGroupService.addHomeroomTeacher(id, dto.userId);
+  }
+
+  @Delete(':id/homeroom-teachers/:userId')
+  @UseGuards(RolesGuard)
+  @Roles(UserType.ADMIN)
+  @ApiOperation({ summary: 'Gỡ giáo viên chủ nhiệm khỏi lớp' })
+  removeHomeroomTeacher(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ): Promise<void> {
+    return this.studentGroupService.removeHomeroomTeacher(id, userId);
   }
 
   @Get(':id')

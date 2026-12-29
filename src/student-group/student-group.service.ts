@@ -11,6 +11,10 @@ import {
   UpdateStudentGroupDto,
 } from './dto/create-student-group.dto';
 import { StudentGroupWithSubjectsDto } from './dto/student-group-subject.dto';
+import { StudentGroupWithHomeroomTeachersDto } from './dto/homeroom-teacher.dto';
+import { StudentGroupMemberEntity } from './student-group-member.entity';
+import { UserEntity } from 'src/user/user.entity';
+import { UserType } from 'src/common/enum/user-type.enum';
 import { StudentGroupSubjectEntity } from 'src/subject/student-group-subject.entity';
 import { SubjectEntity } from 'src/subject/subject.entity';
 import { SchoolService } from 'src/school/school.service';
@@ -211,6 +215,65 @@ export class StudentGroupService {
       relations: { studentGroupSubjects: { subject: true } },
     });
     return this.toGroupWithSubjects(group);
+  }
+
+  // Các lớp của trường kèm giáo viên chủ nhiệm (thành viên có vai trò LEADER)
+  async findWithHomeroomTeachers(
+    schoolId: string,
+  ): Promise<StudentGroupWithHomeroomTeachersDto[]> {
+    await this.schoolService.findOne(schoolId);
+    const groups = await this.studentGroupRepo
+      .createQueryBuilder('sg')
+      .leftJoinAndSelect('sg.members', 'member', 'member.role = :role', {
+        role: GroupMemberRole.LEADER,
+      })
+      .leftJoinAndSelect('member.user', 'user')
+      .where('sg.schoolId = :schoolId', { schoolId })
+      .orderBy('sg.name', 'ASC')
+      .addOrderBy('sg.code', 'ASC')
+      .addOrderBy('member.createdAt', 'ASC')
+      .getMany();
+
+    return groups.map((group) => ({
+      id: group.id,
+      code: group.code,
+      name: group.name,
+      teachers: group.members.map(({ user }) => ({
+        id: user.id,
+        userName: user.userName,
+        fullName: user.fullName ?? null,
+      })),
+    }));
+  }
+
+  async addHomeroomTeacher(id: string, userId: string): Promise<void> {
+    await this.findOne(id);
+    const { manager } = this.studentGroupRepo;
+    const isTeacher = await manager.existsBy(UserEntity, {
+      id: userId,
+      userType: UserType.TEACHER,
+    });
+    if (!isTeacher) {
+      throw new NotFoundException(
+        ERROR_MESSAGES.NOT_FOUND_WITH_ID(ENTITY_NAMES.TEACHER, userId),
+      );
+    }
+
+    // Giáo viên đã là thành viên của lớp thì chỉ đổi vai trò
+    await manager.upsert(
+      StudentGroupMemberEntity,
+      { studentGroupId: id, userId, role: GroupMemberRole.LEADER },
+      ['studentGroupId', 'userId'],
+    );
+  }
+
+  async removeHomeroomTeacher(id: string, userId: string): Promise<void> {
+    await this.findOne(id);
+    await this.studentGroupRepo.manager.delete(StudentGroupMemberEntity, {
+      studentGroupId: id,
+      userId,
+      role: GroupMemberRole.LEADER,
+    });
   }
 
   private toGroupWithSubjects(
