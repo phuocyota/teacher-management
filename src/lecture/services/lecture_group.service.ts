@@ -16,7 +16,7 @@ export class LectureGroupService {
     private readonly LectureGroupRepository: Repository<LectureGroupEntity>,
   ) {}
 
-  // Bulk create: tạo records cho nhiều lectures và nhiều groups
+  // Bulk create: tạo records cho nhiều lectures và nhiều groups, bỏ qua cặp đã được giao
   async bulkCreate(
     dto: BulkCreateLectureGroupDto,
     user: JwtPayload,
@@ -26,10 +26,24 @@ export class LectureGroupService {
       async (manager) => {
         const repo = manager.getRepository(LectureGroupEntity);
         const entities: LectureGroupEntity[] = [];
+        const existing = await repo.find({
+          select: { lectureId: true, groupId: true },
+          where: {
+            lectureId: In(dto.lectureIds),
+            groupId: In(dto.groupIds),
+          },
+        });
+        const assigned = new Set(
+          existing.map((row) => `${row.lectureId}:${row.groupId}`),
+        );
 
         // Tạo cartesian product: mỗi lecture với mỗi group
         for (const lectureId of dto.lectureIds) {
           for (const groupId of dto.groupIds) {
+            const key = `${lectureId}:${groupId}`;
+            if (assigned.has(key)) continue;
+            assigned.add(key);
+
             const entity = new LectureGroupEntity();
             entity.lectureId = lectureId;
             entity.groupId = groupId;
