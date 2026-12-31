@@ -1,5 +1,9 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { AuthController } from 'src/auth/auth.controller';
+import { UserType } from 'src/common/enum/user-type.enum';
+import { LoginLogQueryDto } from './dto/login-log-query.dto';
 import { LoginLogService } from './login-log.service';
 
 describe('Lịch sử đăng nhập', () => {
@@ -44,6 +48,50 @@ describe('Lịch sử đăng nhập', () => {
       expect(create).not.toHaveBeenCalled();
     },
   );
+
+  it('lọc theo loại tài khoản và nhóm, bỏ trống thì không lọc', async () => {
+    const qb = {
+      leftJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      addOrderBy: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
+      getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+    };
+    const service = new LoginLogService({
+      createQueryBuilder: () => qb,
+    } as never);
+
+    await service.findAll({});
+    expect(qb.andWhere).not.toHaveBeenCalled();
+
+    await service.findAll({ userType: UserType.TEACHER, groupId: 'g1' });
+    expect(qb.andWhere).toHaveBeenCalledTimes(2);
+    expect(qb.andWhere).toHaveBeenCalledWith('user.userType = :userType', {
+      userType: UserType.TEACHER,
+    });
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('ug.group_id = :groupId'),
+      { groupId: 'g1' },
+    );
+  });
+
+  it('từ chối loại tài khoản và ID nhóm không hợp lệ', async () => {
+    const errors = await validate(
+      plainToInstance(LoginLogQueryDto, {
+        page: 1,
+        size: 20,
+        userType: 'ABC',
+        groupId: 'abc',
+      }),
+    );
+    expect(errors.map(({ property }) => property).sort()).toEqual([
+      'groupId',
+      'userType',
+    ]);
+  });
 
   it('không làm hỏng đăng nhập khi ghi log lỗi', async () => {
     const service = new LoginLogService({

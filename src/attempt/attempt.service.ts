@@ -654,14 +654,17 @@ export class AttemptService {
       throw new ForbiddenException(ERROR_MESSAGES.INVALID_TOKEN_STRUCTURE);
     }
 
+    const isAdmin = isAdminUserType(user.userType);
     const attempt = await this.attemptRepo.findOne({
-      where: {
-        id,
-        studentId: user.userId,
-      },
+      where: isAdmin ? { id } : { id, studentId: user.userId },
     });
 
     if (!attempt) {
+      if (isAdmin) {
+        throw new NotFoundException(
+          ERROR_MESSAGES.NOT_FOUND_WITH_ID(ENTITY_NAMES.ATTEMPT, id),
+        );
+      }
       throw new ForbiddenException(ERROR_MESSAGES.NO_PERMISSION_SUBMIT_ATTEMPT);
     }
 

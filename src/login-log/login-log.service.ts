@@ -29,7 +29,7 @@ export class LoginLogService {
   async findAll(
     dto: LoginLogQueryDto,
   ): Promise<PaginationResponseDto<LoginLogEntity>> {
-    const { page = 1, size = 10, search } = dto;
+    const { page = 1, size = 10, search, userType, groupId } = dto;
     // Chỉ lấy các trường cần hiển thị, không trả toàn bộ thông tin cá nhân.
     const qb = this.loginLogRepo
       .createQueryBuilder('log')
@@ -51,6 +51,17 @@ export class LoginLogService {
       qb.andWhere(
         '(user.userName ILIKE :search OR user.fullName ILIKE :search OR log.ip ILIKE :search)',
         { search: `%${search}%` },
+      );
+    }
+
+    if (userType) {
+      qb.andWhere('user.userType = :userType', { userType });
+    }
+
+    if (groupId) {
+      qb.andWhere(
+        'EXISTS (SELECT 1 FROM user_group ug WHERE ug.user_id = log.user_id AND ug.group_id = :groupId)',
+        { groupId },
       );
     }
 

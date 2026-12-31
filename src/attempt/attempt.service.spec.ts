@@ -281,12 +281,16 @@ describe('AttemptService', () => {
           points: index + 1,
         })),
       );
-      const answers = questions.slice(0, correct + wrong).map(({ id }, index) => ({
-        questionId: id,
-        answerId: `${id}-${index < correct ? 'correct' : 'wrong'}`,
-      }));
+      const answers = questions
+        .slice(0, correct + wrong)
+        .map(({ id }, index) => ({
+          questionId: id,
+          answerId: `${id}-${index < correct ? 'correct' : 'wrong'}`,
+        }));
 
-      await expect(service.endPublic('attempt-1', { answers })).resolves.toMatchObject({
+      await expect(
+        service.endPublic('attempt-1', { answers }),
+      ).resolves.toMatchObject({
         score: expectedScore,
         fullScore,
         totalQuestions: 9,
@@ -443,6 +447,69 @@ describe('AttemptService', () => {
         score: 0,
       }),
     );
+  });
+
+  it('admin xem được đáp án học sinh đã chọn, học sinh chỉ xem bài của mình', async () => {
+    const deps = createServiceDependencies();
+    const service = createService({
+      ...deps,
+      studentAnswerRepo: {
+        ...deps.studentAnswerRepo,
+        find: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'sa-1', questionId: 'q-1', answerId: 'b', isCorrect: false },
+          ]),
+      },
+      questionBankQuestionPayloadService: {
+        buildQuestionBankQuestionPayload: jest.fn().mockResolvedValue({
+          answersByQuestionId: new Map([
+            ['q-1', [{ id: 'a', isCorrect: true }, { id: 'b' }]],
+          ]),
+        }),
+      },
+    } as any);
+    const question = { id: 'q-1', type: QuestionType.SINGLE_CHOICE };
+    deps.attemptRepo.findOne.mockResolvedValue({
+      id: 'attempt-1',
+      studentId: 'student-1',
+      questionBankId: 'bank-1',
+      status: AttemptStatus.SUBMITTED,
+    });
+    deps.questionBankQuestionRepo.find.mockResolvedValue([
+      { questionId: 'q-1', orderNo: 1, points: 1 },
+    ]);
+    deps.questionRepo.find.mockResolvedValue([question]);
+    jest
+      .spyOn(service as any, 'loadQuestionChain')
+      .mockResolvedValue([question]);
+    jest
+      .spyOn(service as any, 'loadAnswerChain')
+      .mockImplementation((id) => Promise.resolve([{ id }]));
+
+    const result = await service.review('attempt-1', {
+      userId: 'admin-1',
+      userType: UserType.ADMIN,
+    });
+
+    expect(deps.attemptRepo.findOne).toHaveBeenLastCalledWith({
+      where: { id: 'attempt-1' },
+    });
+    expect(result.questions[0].answers).toEqual([
+      expect.objectContaining({ id: 'a', isCorrect: true, isSelected: false }),
+      expect.objectContaining({ id: 'b', isCorrect: false, isSelected: true }),
+    ]);
+
+    deps.attemptRepo.findOne.mockResolvedValue(null);
+    await expect(
+      service.review('attempt-1', {
+        userId: 'student-2',
+        userType: UserType.STUDENT,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(deps.attemptRepo.findOne).toHaveBeenLastCalledWith({
+      where: { id: 'attempt-1', studentId: 'student-2' },
+    });
   });
 
   it('không tạo bài làm khi lớp của học sinh không học môn của đề', async () => {

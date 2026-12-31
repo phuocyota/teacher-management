@@ -263,7 +263,7 @@ export class AttemptController {
 
   @Get(':id/review')
   @UseGuards(RolesGuard)
-  @Roles(UserType.STUDENT)
+  @Roles(UserType.STUDENT, UserType.ADMIN)
   @ApiOperation({
     summary: 'Review submitted attempt with correct and wrong answers',
   })
